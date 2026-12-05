@@ -159,7 +159,7 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 | `YAHOO_SHOPPING_ADAPTER` (`src/adapters/yahoo_shopping.js`) | `yahoo_shopping` | A | path `/search` | `div[class*="SearchResult_SearchResult__"] > div[class^="SearchResult_SearchResultItem__"]` | n/a | id = first segment of the first `a[href^="https://store.shopping.yahoo.co.jp/"]`; name = text of the link whose pathname is `/{id}/`, else id; ad cards without such a link → `null` | Yes, in-card, entity `ショップ` |
 | `YOUTUBE_ADAPTER` (`src/adapters/youtube.js`) | `youtube` | A + canonicalize | path `/` or `/results` | `ytd-video-renderer, ytd-rich-item-renderer` (wrapper = card) | n/a | raw id = `@handle` from first `a[href*="/@"]`, else `UC…` from `a[href*="/channel/"]`; name = link text. Canonical id = UC (`canonicalize` / `findHandleAlias`) | Yes, **floating**, entity `チャンネル` |
 | `AMAZON_ADAPTER` (`src/adapters/amazon.js`) | `amazon` | C | path `/s` | `div[data-component-type="s-search-result"]` (wrapper = card) | `data-asin` | fetch `/dp/{asin}`; only the shown offer's merchant-info block is read (from the first `odf-feature-text-desktop-merchant-info` up to the next `offer-display-feature-name=`; other offers' `seller=` links, e.g. used or non-sale rows, are ignored); id = first `seller=([A-Z0-9]+)` after `&amp;`, `?` or `&` in that block; name = `#sellerProfileTriggerId` text in that block, else id; no block or no `seller=` in it → `null` (sold by Amazon itself, or no shown offer). `noSourceWarning` min 5 | Yes, in-card, entity `出品者` |
-| `YAHOO_AUCTIONS_ADAPTER` (`src/adapters/yahoo_auction.js`) | `yahoo_auctions` | C | none (all `auctions.yahoo.co.jp` pages) | `li.Product` (wrapper = card) | `a[data-auction-id]` attribute | fetch `/jp/auction/{id}`; id = first `/seller/([^"'?/\s]+)`; name = text of the first `href="…/seller/…"` anchor, else id; no match → throw | **No** (`resolver.register` absent) |
+| `YAHOO_AUCTIONS_ADAPTER` (`src/adapters/yahoo_auction.js`) | `yahoo_auctions` | C | none (all `auctions.yahoo.co.jp` pages) | `#searchItems li:has(a[href*="/jp/auction/"])` (wrapper = card; the scope skips the "あなたのお探しの製品はこちらですか？" list outside `#searchItems`) | `/jp/auction/([A-Za-z0-9]+)` from the first `a[href*="/jp/auction/"]` (e.g. `w1254932197`, `1251781781`) | fetch `/jp/auction/{id}`; id = first `/seller/([^"'?/\s]+)`; name = text of the first `href="…/seller/…"` anchor, else id; no match → throw | Yes, in-card, entity `出品者` |
 | `CB_ADAPTER_YAHOO_NEWS` (`src/adapters/yahoo_news.js`) | `yahoo_news` | B | n/a (`CB_NAME`) | `ul.newsFeed_list > li` | n/a | name = `time.previousElementSibling` text; title = `a[href*="/articles/"]` text minus publisher and time | Yes, `CB_NAME` in-card `🚫 Block this source` (name-only) |
 | `CB_ADAPTER_YAHOO_JAPAN` (`src/adapters/yahoo_japan.js`) | `yahoo_japan` | B | n/a (`CB_NAME`) | `article:has(cite):not(:has(article))` | n/a | name = `cite` text; title = `h1` text | Yes, same as Yahoo News |
 
@@ -188,7 +188,7 @@ DOM card (cardSelector)
   -> sourceIdByItemId / sourceNameByItemId -> applyKnown(itemId)
   -> for every card of that item: isBlocked(sourceId) = !!blockedSources[sourceId]
        -> applyVisibility(wrapper, blocked, {mode: displayMode, storeName, onUnblock})
-       -> applyRegisterButton(...)  if resolver.register (Amazon)
+       -> applyRegisterButton(...)  if resolver.register (Amazon, Yahoo Auctions)
 ```
 
 ### 3-2. Pattern A (Rakuten, Yahoo! Shopping, YouTube)
@@ -309,7 +309,6 @@ written (no partial or guessed block).
 
 | Gap | Where in code | Effect |
 |---|---|---|
-| Yahoo Auctions search layout changed: `li.Product` and `a[data-auction-id]` are gone | `YAHOO_AUCTIONS_ADAPTER.cardSelector`, `resolver.getItemId` (`src/adapters/yahoo_auction.js`) | 0 cards matched; nothing is hidden on Yahoo Auctions. Independently of the layout, this adapter has no `resolver.register`, so no page offers a Yahoo Auctions block button |
 | AliExpress cards linking to `/ssr/…?productIds=<id>:<sku>` | `extractProductId` only accepts `/item/(\d+)\.html` (`src/content-search.js`) | `getItemId` returns null, card is skipped (never resolved, never hidden) |
 | YouTube Shorts (search shelves, Home Shorts) not covered; in scope by Owner ruling 2026-12-05 | `YOUTUBE_ADAPTER.cardSelector` lists only `ytd-video-renderer, ytd-rich-item-renderer`; `getSource` needs an `a[href*="/@"]` or `a[href*="/channel/"]` inside the card; `isTargetPage` only `/`, `/results` | Shorts items are not hidden and get no block button |
 
@@ -326,6 +325,7 @@ written (no partial or guessed block).
 - Rakuten: code uses `data-shop-id` + `.content.merchant`, not the `www.rakuten.co.jp/{slug}/` link (§2-6).
 - Yahoo! Shopping: card selector is the direct-child selector shown in §2-5, and the name comes from the store-home link (§2-6 shows the older selector and name source).
 - YouTube: ids are canonicalized to UC through page fetches and `sourceAliases` (sync), not stored "as found" (§3-3); Home (`ytd-rich-item-renderer`) is covered; the watch-page adapter `youtube_watch.js` (§6) was removed. The header comment of `src/adapters/youtube.js` still says the handle → UC map lives in `itemSourceCache`; the code uses `sourceAliases`.
+- Yahoo Auctions: cards and item ids follow the 2026-12 search layout shown in §2-5 here, not `li.Product` / `a[data-auction-id]` (§2-6); the adapter also registers an in-card `出品者` button.
 - Pattern C `resolveSource` may return `null` (Amazon direct sale); the adapter contract also gained `register`, `noSourceWarning`, `canonicalize`, `findHandleAlias` and `getTitle` (§2-4 here).
 - §4-2 asks the engine to warn when the first scan finds 0 cards; both engines deliberately do not (`scan` comments), and `yahoo_shopping.js` still cites that warning as its contract.
 - §5-2 shows `itemSourceCache` values as strings only; adapters with `resolveSource` now store `{sourceId, sourceName}`. §5 does not list `sourceAliases`.
