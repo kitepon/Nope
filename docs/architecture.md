@@ -1,7 +1,7 @@
-# Nope architecture (current state, v2.0.2)
+# Nope architecture (current state, v2.0.3)
 
 Canonical function diagram and data-flow diagram of the Chrome extension Nope as shipped in
-`manifest.json` version 2.0.2. Every statement here is read from the code on `main`; file paths and
+`manifest.json` version 2.0.3. Every statement here is read from the code on `main`; file paths and
 function names are given for each box and arrow. When code and this document disagree, the code wins and
 this document must be fixed in the same diff as the code change.
 
@@ -325,7 +325,6 @@ written (no partial or guessed block).
 | Gap | Where in code | Effect |
 |---|---|---|
 | AliExpress search cards have no in-page block button | `ALIEXPRESS_ADAPTER.resolver` has no `register`. Adding it alone is not enough: `CB_MTOP` caches the store id only (no name), and with `register` set the engine re-queues every name-less cached item (`handleAsyncCard`), so blocked cards would wait in the 300 ms resolve queue on every load, and blocks would be stored as `source:<id>`. Needs a store name from mtop (field not confirmed live: anti-bot wall) or an engine cache rule | Users block AliExpress stores only from the product page (`CB_ITEM`); search cards then hide by cached store id |
-| YouTube Shorts are resolved on view, but `docs/store/privacy.md` still says YouTube requests happen only on block/unblock | `YOUTUBE_ADAPTER.resolver.resolveShortsSource` (oEmbed, §3-6) | The published privacy text and store disclosure must be updated before this ships |
 
 ## 6. Verification
 

@@ -25,8 +25,9 @@ test('READMEはStore公開済みを示し、英語を先に置いて日本語入
   for (const heading of englishHeadings) assert.match(readme, new RegExp(`## ${heading}`));
   for (const heading of japaneseHeadings) assert.match(readme, new RegExp(`## ${heading}`));
   assert.ok(readme.indexOf('## In 5 seconds') < readme.indexOf('## 5秒でわかる'));
-  assert.match(readme, /現行の公開packageはv2\.0\.2です/);
-  assert.match(readme, /v2\.0\.2 is the current public package/);
+  assert.match(readme, /このリポジトリとこのREADMEはv2\.0\.3のpackageです/);
+  assert.match(readme, /This repository and this README are the v2\.0\.3 package/);
+  assert.match(readme, /keeps showing v2\.0\.2 until v2\.0\.3 is submitted and passes the store review/);
   assert.match(readme, /live Chrome Web Store is \*\*v2\.0\.2\*\*/);
   assert.match(readme, /日本語listingと英語listingとも\*\*v2\.0\.2\*\*/);
   assert.doesNotMatch(readme, /next ship/);
