@@ -55,16 +55,27 @@ const AMAZON_ADAPTER = {
       }
       const html = await res.text();
 
+      // 表示中のオファーの「販売元」欄だけを見る。ページ内の他の seller= は中古・非セール価格など
+      // 別オファーの出品者で、Amazon直販の商品でも現れる（実測 2026-12-05: B01N12G06K 等）。
+      // 最初の odf-feature-text-desktop-merchant-info が buy box で初期表示される行の販売元。
+      const start = html.indexOf('odf-feature-text-desktop-merchant-info');
+      if (start < 0) {
+        return null;
+      }
+      const end = html.indexOf('offer-display-feature-name=', start);
+      const merchantInfo = html.slice(start, end < 0 ? undefined : end);
+
       // href 属性内に &amp;seller={id} の形で含まれる（SSR 確認済み）
       // &amp; は HTML エンティティとして埋め込まれているため ? や & ではなく &amp; でマッチ
-      const idMatch = html.match(/(?:&amp;|[?&])seller=([A-Z0-9]+)/);
+      // 販売元が Amazon.co.jp 自身なら seller= リンクは無い
+      const idMatch = merchantInfo.match(/(?:&amp;|[?&])seller=([A-Z0-9]+)/);
       if (!idMatch) {
         return null;
       }
       const sourceId = idMatch[1];
 
       // id="sellerProfileTriggerId" のアンカーテキストが sellerName
-      const nameMatch = html.match(/id=["']sellerProfileTriggerId["'][^>]*>([^<]+)</);
+      const nameMatch = merchantInfo.match(/id=["']sellerProfileTriggerId["'][^>]*>([^<]+)</);
       const sourceName = nameMatch ? nameMatch[1].trim() : sourceId;
 
       return { sourceId, sourceName };
