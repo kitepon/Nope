@@ -321,3 +321,30 @@ test('onSourceAliasesChangedは対象siteKey以外の変更では発火しない
   await storage.setSourceAlias('other_site', '@x', 'UC1');
   assert.equal(seen.length, 0);
 });
+
+test('onAllBlockedSourcesChangedは全サイトの変更で発火し解除関数で止まる', async () => {
+  const mock = chromeMock();
+  const storage = loadStorage(mock);
+  const seen = [];
+  const unsubscribe = storage.onAllBlockedSourcesChanged((value) => seen.push(value));
+  await storage.addBlockedSource('rakuten', 'shopA', '楽天店A');
+  await storage.addBlockedSource('aliexpress', '7', 'S');
+  await storage.setDisplayMode('collapse');
+  assert.equal(seen.length, 2);
+  assert.deepEqual(Object.keys(seen[1]).sort(), ['aliexpress', 'rakuten']);
+  unsubscribe();
+  await storage.removeBlockedSource('rakuten', 'shopA');
+  assert.equal(seen.length, 2);
+});
+
+test('clearCacheはitemSourceCacheだけを消し、ブロック照合に要るsourceAliasesは残す', async () => {
+  const mock = chromeMock();
+  const storage = loadStorage(mock);
+  await storage.setSourceAlias('youtube', '@handle', 'UCabc');
+  await storage.addBlockedSource('youtube', 'UCabc', 'Channel');
+  await storage.setCachedSource('amazon', 'B0X', 'S1');
+  await storage.clearCache();
+  assert.equal(await storage.getCachedSource('amazon', 'B0X'), null);
+  assert.equal((await storage.getSourceAliases('youtube'))['@handle'], 'UCabc');
+  assert.ok((await storage.getBlockedSources('youtube')).UCabc);
+});

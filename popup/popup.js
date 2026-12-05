@@ -163,6 +163,22 @@ const CB_POPUP = (() => {
     }
   }
 
+  /**
+   * ページ側のブロック追加・解除や他端末の同期を、開いたままのpopupへ反映する。
+   * 自分の操作後の再描画と重なっても、描画は毎回storageから作り直すので結果は同じ。
+   */
+  function followStorageChanges({ blockedListEl, keywordListEl, keywordSiteEl, displayModeRadios }, storage) {
+    storage.onAllBlockedSourcesChanged(() => renderBlockedList(blockedListEl));
+    for (const option of keywordSiteEl.options) {
+      storage.onBlockedKeywordsChanged(option.value, () => {
+        if (keywordSiteEl.value === option.value) renderKeywordList(keywordListEl, option.value);
+      });
+    }
+    storage.onDisplayModeChanged((mode) => {
+      for (const radio of displayModeRadios) radio.checked = radio.value === mode;
+    });
+  }
+
   function init() {
     CB_I18N.applyDocument(document);
     document.title = CB_I18N.t('extTitle');
@@ -204,6 +220,7 @@ const CB_POPUP = (() => {
     });
 
     bindDisplayModeControl(displayModeRadios, CB_STORAGE);
+    followStorageChanges({ blockedListEl, keywordListEl, keywordSiteEl, displayModeRadios }, CB_STORAGE);
     renderBlockedList(blockedListEl);
     renderKeywordList(keywordListEl, currentKeywordSite());
   }
@@ -217,6 +234,7 @@ const CB_POPUP = (() => {
     renderBlockedList,
     renderKeywordList,
     bindDisplayModeControl,
+    followStorageChanges,
     init,
   };
 })();

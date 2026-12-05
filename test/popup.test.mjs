@@ -33,6 +33,7 @@ function makeFakeListEl() {
 function makeFakeStorage(initialBlocked = {}, initialKeywords = {}) {
   const blocked = { ...initialBlocked };
   const keywords = { ...initialKeywords };
+  const listeners = { blocked: [], keywords: [], displayMode: [] };
   return {
     async getAllBlockedSources() {
       const out = {};
@@ -59,6 +60,10 @@ function makeFakeStorage(initialBlocked = {}, initialKeywords = {}) {
     },
     async getDisplayMode() { return 'placeholder'; },
     async setDisplayMode() {},
+    onAllBlockedSourcesChanged(listener) { listeners.blocked.push(listener); },
+    onBlockedKeywordsChanged(siteKey, listener) { listeners.keywords.push([siteKey, listener]); },
+    onDisplayModeChanged(listener) { listeners.displayMode.push(listener); },
+    _listeners: listeners,
     _blocked: blocked,
     _keywords: keywords,
   };
@@ -69,7 +74,7 @@ function loadPopup(storage) {
     document: {
       documentElement: { lang: 'en' },
       title: '',
-      getElementById: () => makeFakeListEl(),
+      getElementById: () => ({ ...makeFakeListEl(), options: [] }),
       createElement: () => makeFakeElement(),
       querySelectorAll: () => [],
     },
@@ -77,6 +82,9 @@ function loadPopup(storage) {
       getAllBlockedSources: async () => ({}),
       getBlockedKeywords: async () => [],
       getDisplayMode: async () => 'placeholder',
+      onAllBlockedSourcesChanged() {},
+      onBlockedKeywordsChanged() {},
+      onDisplayModeChanged() {},
     },
   });
   loadI18n(context, 'ja');
@@ -225,4 +233,46 @@ test('bindDisplayModeControlはcheckedでないラジオのchangeではsetDispla
   await popup.bindDisplayModeControl(radios, storage);
   await radios[1].fireChange();
   assert.equal(called, false);
+});
+
+test('followStorageChangesはページ側のブロック追加で開いたままの一覧を描き直す', async () => {
+  const storage = makeFakeStorage({});
+  const popup = loadPopup(storage);
+  const blockedListEl = makeFakeListEl();
+  popup.followStorageChanges({
+    blockedListEl, keywordListEl: makeFakeListEl(), keywordSiteEl: { value: 'yahoo_news', options: [] }, displayModeRadios: [],
+  }, storage);
+  await popup.renderBlockedList(blockedListEl);
+  assert.equal(blockedListEl.children[0].className, 'cb-empty');
+  storage._blocked.rakuten = { shopA: { name: '楽天店A', addedAt: 1000 } };
+  await storage._listeners.blocked.at(-1)({}); // [0]はloadPopup時のinit()が登録した分
+  assert.equal(blockedListEl.children.length, 1);
+  assert.equal(blockedListEl.children[0].className, 'cb-site-group');
+});
+
+test('followStorageChangesは選択中サイトのキーワード変更だけ描き直す', async () => {
+  const storage = makeFakeStorage({}, { yahoo_news: ['PR'] });
+  const popup = loadPopup(storage);
+  const keywordListEl = makeFakeListEl();
+  const keywordSiteEl = { value: 'yahoo_news', options: [{ value: 'yahoo_news' }, { value: 'yahoo_japan' }] };
+  popup.followStorageChanges({ blockedListEl: makeFakeListEl(), keywordListEl, keywordSiteEl, displayModeRadios: [] }, storage);
+  assert.deepEqual(storage._listeners.keywords.map(([site]) => site), ['yahoo_news', 'yahoo_japan']);
+  storage._listeners.keywords[1][1]([]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(keywordListEl.children.length, 0, '非選択サイトの変更で描き直した');
+  storage._listeners.keywords[0][1]([]);
+  await new Promise((resolve) => setImmediate(resolve)); // 描画はlistenerの戻り値でなく非同期に走る
+  assert.equal(keywordListEl.children[0].children[0].textContent, 'PR');
+});
+
+test('followStorageChangesは表示モードの変更をラジオへ反映する', () => {
+  const storage = makeFakeStorage();
+  const popup = loadPopup(storage);
+  const radios = [makeFakeRadio('placeholder'), makeFakeRadio('collapse')];
+  popup.followStorageChanges({
+    blockedListEl: makeFakeListEl(), keywordListEl: makeFakeListEl(), keywordSiteEl: { value: 'yahoo_news', options: [] }, displayModeRadios: radios,
+  }, storage);
+  storage._listeners.displayMode.at(-1)('collapse');
+  assert.equal(radios[0].checked, false);
+  assert.equal(radios[1].checked, true);
 });

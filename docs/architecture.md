@@ -45,7 +45,7 @@ Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blo
 | `src/content-search.js` | `CB_SEARCH` | Engine for pattern A (`dom_id`) and pattern C (`async_resolve`) adapters; also defines the built-in `ALIEXPRESS_ADAPTER` |
 | `src/content-name.js` | `CB_NAME` | Engine for pattern B (`dom_name`) adapters: name-only source block + keyword block |
 | `src/keyword-filter.js` | `CB_KEYWORD_FILTER` | `normalize` (NFKC + lower case) and `matchesAny` (substring, OR) |
-| `src/content-item.js` | `CB_ITEM` | AliExpress product-page (`/item/...` only) store block button (reads `a[href*="/store/"]`) |
+| `src/content-item.js` | `CB_ITEM` | AliExpress product-page (`/item/...` only) store block button (reads `a[href*="/store/"]`); label follows `onBlockedSourcesChanged('aliexpress')` |
 | `src/content-aliexpress-init.js` | none | Starts `CB_SEARCH` with its default (AliExpress) adapter |
 | `src/mtop.js` | `CB_MTOP` | AliExpress productId → storeId through the mtop API, signs with `CB_MD5`, caches through `CB_STORAGE` |
 | `src/mtop-main-relay.js` | none (IIFE) | MAIN-world JSONP executor for `CB_MTOP` (isolated-world script tags do not execute in MAIN) |
@@ -58,7 +58,7 @@ Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blo
 | `src/adapters/yahoo_news.js` | `CB_ADAPTER_YAHOO_NEWS` | Pattern B adapter with `getTitle`, starts `CB_NAME` |
 | `src/adapters/yahoo_japan.js` | `CB_ADAPTER_YAHOO_JAPAN` | Pattern B adapter with `getTitle`, starts `CB_NAME` |
 | `popup/popup.html` | n/a | Popup markup: display-mode radios, blocked list, keyword form (site select limited to `yahoo_news`, `yahoo_japan`), clear-cache button, kitepon.dev footer link |
-| `popup/popup.js` | `CB_POPUP` | Popup logic over `CB_STORAGE` |
+| `popup/popup.js` | `CB_POPUP` | Popup logic over `CB_STORAGE`; re-renders on storage changes while open (`followStorageChanges`) |
 | `popup/popup.css` | n/a | Popup styles |
 | `scripts/pack.mjs` | n/a (dev) | Deletes and rebuilds `dist/nope-v<version>-unpacked/`, then zips it to `dist/nope-v<version>.zip`; ships `manifest.json`, `_locales`, `src`, `popup`, `icons`, the two mascot PNGs |
 | `scripts/render-en-store-assets.py` | n/a (dev) | Renders English Chrome Web Store images into `assets/store/en/` from the existing captures (Pillow) |
@@ -93,7 +93,7 @@ manifest content_scripts                                   popup/popup.html
 
 | Module | Exposes | Main callers |
 |---|---|---|
-| `CB_STORAGE` (`src/storage.js`) | `getBlockedSources`, `addBlockedSource`, `removeBlockedSource`, `getAllBlockedSources`, `getCachedSource`, `setCachedSource`, `clearCache`, `onBlockedSourcesChanged`, `getSourceAliases`, `setSourceAlias`, `onSourceAliasesChanged`, `getBlockedKeywords`, `addBlockedKeyword`, `removeBlockedKeyword`, `onBlockedKeywordsChanged`, `getDisplayMode`, `setDisplayMode`, `onDisplayModeChanged` | `CB_SEARCH`, `CB_NAME`, `CB_ITEM`, `CB_MTOP`, `CB_POPUP` |
+| `CB_STORAGE` (`src/storage.js`) | `getBlockedSources`, `addBlockedSource`, `removeBlockedSource`, `getAllBlockedSources`, `getCachedSource`, `setCachedSource`, `clearCache`, `onBlockedSourcesChanged`, `onAllBlockedSourcesChanged`, `getSourceAliases`, `setSourceAlias`, `onSourceAliasesChanged`, `getBlockedKeywords`, `addBlockedKeyword`, `removeBlockedKeyword`, `onBlockedKeywordsChanged`, `getDisplayMode`, `setDisplayMode`, `onDisplayModeChanged` | `CB_SEARCH`, `CB_NAME`, `CB_ITEM`, `CB_MTOP`, `CB_POPUP` |
 | `CB_I18N` (`src/i18n.js`) | `DEFAULT_LOCALE`, `SUPPORTED`, `MESSAGES`, `ENTITY_KEYS`, `selectLocale`, `detectLanguage`, `setLocale`, `t`, `entity`, `getLocale`, `localeTag`, `dateLocale`, `applyDocument` | all UI code |
 | `CB_SEARCH` (`src/content-search.js`) | `extractProductId`, `findWrapper`, `applyVisibility`, `createResolveQueue`, `isAliExpressSearchPage`, `init(deps) → {start, scan}` | adapters A/C, `content-aliexpress-init.js` |
 | `CB_NAME` (`src/content-name.js`) | `applyVisibility`, `init(deps) → {start, scan}` | `yahoo_news.js`, `yahoo_japan.js` |
@@ -102,7 +102,7 @@ manifest content_scripts                                   popup/popup.html
 | `CB_MTOP` (`src/mtop.js`) | `readToken`, `buildData`, `buildUrl`, `parseJsonp`, `extractStoreId`, `isTokenError`, `fetchViaJsonp`, `resolveStoreId` | `CB_SEARCH.init` (AliExpress branch of `resolveSource`) |
 | `src/mtop-main-relay.js` | listener on `cb-mtop-request`, emits `cb-mtop-response` | `CB_MTOP.fetchViaJsonp` |
 | `CB_MD5` (`src/md5.js`) | `md5` | `CB_MTOP.buildUrl` |
-| `CB_POPUP` (`popup/popup.js`) | `siteLabel`, `formatDate`, `sortEntries`, `renderSiteGroup`, `renderSourceRow`, `renderBlockedList`, `renderKeywordList`, `bindDisplayModeControl`, `init` | self (`CB_POPUP.init()` at file end) |
+| `CB_POPUP` (`popup/popup.js`) | `siteLabel`, `formatDate`, `sortEntries`, `renderSiteGroup`, `renderSourceRow`, `renderBlockedList`, `renderKeywordList`, `bindDisplayModeControl`, `followStorageChanges`, `init` | self (`CB_POPUP.init()` at file end) |
 
 ### 2-3. Engine internals
 
@@ -237,10 +237,10 @@ All access goes through `CB_STORAGE` (`src/storage.js`). Writes are read-modify-
 
 | Area | Key | Shape | Writers | Readers / subscribers |
 |---|---|---|---|---|
-| sync | `blockedSources` | `{ [siteKey]: { [sourceId]: { name: string, addedAt: epochMs, nameOnly?: true } } }`. sourceId = store/shop/seller id, YouTube UC id, or display name for pattern B | `addBlockedSource` / `removeBlockedSource` from `CB_SEARCH` buttons and placeholder, `CB_NAME` buttons and placeholder, `CB_ITEM` button, popup Remove | `getBlockedSources`, `getAllBlockedSources` (popup), `onBlockedSourcesChanged(siteKey)` (fires only when that site's entry changes) |
-| sync | `blockedKeywords` | `{ [siteKey]: string[] }` raw trimmed strings, de-duplicated on add | popup form (`addBlockedKeyword`), popup Remove and `CB_NAME` placeholder (`removeBlockedKeyword`) | `CB_NAME`, popup, `onBlockedKeywordsChanged(siteKey)` |
-| sync | `displayMode` | `'placeholder'` (default) \| `'collapse'`; unknown values fall back to `'placeholder'` with `console.warn` (`normalizeDisplayMode`) | popup radios (`setDisplayMode`) | both engines, `onDisplayModeChanged` |
-| sync | `sourceAliases` | `{ [siteKey]: { [rawId]: canonicalId } }`; today only `youtube: { '@handle': 'UC…' }` | `CB_SEARCH.resolveAliasOnDemand` (`setSourceAlias`) | `CB_SEARCH` (`getSourceAliases`, `onSourceAliasesChanged`). Not shown or cleared by the popup |
+| sync | `blockedSources` | `{ [siteKey]: { [sourceId]: { name: string, addedAt: epochMs, nameOnly?: true } } }`. sourceId = store/shop/seller id, YouTube UC id, or display name for pattern B | `addBlockedSource` / `removeBlockedSource` from `CB_SEARCH` buttons and placeholder, `CB_NAME` buttons and placeholder, `CB_ITEM` button, popup Remove | `getBlockedSources`, `getAllBlockedSources` (popup), `onBlockedSourcesChanged(siteKey)` (fires only when that site's entry changes; engines, `CB_ITEM`), `onAllBlockedSourcesChanged` (any site; popup) |
+| sync | `blockedKeywords` | `{ [siteKey]: string[] }` raw trimmed strings, de-duplicated on add | popup form (`addBlockedKeyword`), popup Remove and `CB_NAME` placeholder (`removeBlockedKeyword`) | `CB_NAME`, popup (one subscription per keyword-site option, re-renders the selected one), `onBlockedKeywordsChanged(siteKey)` |
+| sync | `displayMode` | `'placeholder'` (default) \| `'collapse'`; unknown values fall back to `'placeholder'` with `console.warn` (`normalizeDisplayMode`) | popup radios (`setDisplayMode`) | both engines and popup radios, `onDisplayModeChanged` |
+| sync | `sourceAliases` | `{ [siteKey]: { [rawId]: canonicalId } }`; today only `youtube: { '@handle': 'UC…' }` | `CB_SEARCH.resolveAliasOnDemand` (`setSourceAlias`) | `CB_SEARCH` (`getSourceAliases`, `onSourceAliasesChanged`). Not shown or cleared by the popup: it is block state, not a cache. `@handle` cards are matched to UC blocks only through it and scans never re-resolve, so clearing it would show blocked channels again |
 | local | `itemSourceCache` | `{ "siteKey:itemId": sourceId \| {sourceId, sourceName} }`. AliExpress writes strings; Amazon, Yahoo Auctions and YouTube Shorts (`youtube:{videoId}` → raw `@handle`/`UC…` id) write objects | `CB_MTOP.resolveStoreId`, `CB_SEARCH` async `resolveSource` wrapper, `youtube.js` Shorts resolver | `CB_SEARCH.handleAsyncCard`, `CB_MTOP.resolveStoreId`. Removed by popup "Clear cache" (`clearCache`) |
 
 `itemSourceCache` has **no TTL**. It is capped at 5000 entries (`CACHE_LIMIT`); on overflow the oldest
@@ -249,16 +249,18 @@ inserted keys are dropped (`setCachedSource`). Negative results (`null`, errors)
 ### 3-5. Live re-apply and page dynamics
 
 ```text
-popup radio / Remove / keyword form
+popup radio / Remove / keyword form, page block buttons and placeholders, other devices (sync)
   -> CB_STORAGE.set* -> chrome.storage.sync
-  -> chrome.storage.onChanged (every tab's content scripts)
+  -> chrome.storage.onChanged (every tab's content scripts and an open popup)
        CB_SEARCH: onBlockedSourcesChanged -> applyKnown(all items) + applyDirectCard(all cards)
                   onDisplayModeChanged    -> same
                   onSourceAliasesChanged  -> cards with sourceId null get the newly known UC id
        CB_NAME:   onBlockedSourcesChanged / onBlockedKeywordsChanged / onDisplayModeChanged
                   -> applyCardVisibility(all processed cards)
-       CB_ITEM:   no subscription (button label refreshes on its own click only)
-       popup:     no subscription (re-renders after its own actions only)
+       CB_ITEM:   onBlockedSourcesChanged('aliexpress') -> refresh button label
+       popup:     onAllBlockedSourcesChanged -> renderBlockedList
+                  onBlockedKeywordsChanged(each keyword site) -> renderKeywordList (selected site only)
+                  onDisplayModeChanged -> radio checked
 ```
 
 - **DOM growth / SPA re-render**: both engines run `MutationObserver(() => scan(doc))` on `document.body`
@@ -337,8 +339,8 @@ written (no partial or guessed block).
 
 - Rakuten: code uses `data-shop-id` + `.content.merchant`, not the `www.rakuten.co.jp/{slug}/` link (§2-6).
 - Yahoo! Shopping: card selector is the direct-child selector shown in §2-5, and the name comes from the store-home link (§2-6 shows the older selector and name source).
-- YouTube: ids are canonicalized to UC through page fetches and `sourceAliases` (sync), not stored "as found" (§3-3); Home (`ytd-rich-item-renderer`) is covered; the watch-page adapter `youtube_watch.js` (§6) was removed. The header comment of `src/adapters/youtube.js` still says the handle → UC map lives in `itemSourceCache`; the code uses `sourceAliases`.
+- YouTube: ids are canonicalized to UC through page fetches and `sourceAliases` (sync), not stored "as found" (§3-3); Home (`ytd-rich-item-renderer`) is covered; the watch-page adapter `youtube_watch.js` (§6) was removed.
 - Yahoo Auctions: cards and item ids follow the 2026-12 search layout shown in §2-5 here, not `li.Product` / `a[data-auction-id]` (§2-6); the adapter also registers an in-card `出品者` button.
 - Pattern C `resolveSource` may return `null` (Amazon direct sale); the adapter contract also gained `register`, `noSourceWarning`, `canonicalize`, `findHandleAlias` and `getTitle` (§2-4 here).
-- §4-2 asks the engine to warn when the first scan finds 0 cards; both engines deliberately do not (`scan` comments), and `yahoo_shopping.js` still cites that warning as its contract.
+- §4-2 asks the engine to warn when the first scan finds 0 cards; both engines deliberately do not (`scan` comments).
 - §5-2 shows `itemSourceCache` values as strings only; adapters with `resolveSource` now store `{sourceId, sourceName}`. §5 does not list `sourceAliases`.
