@@ -26,7 +26,10 @@ function makeFakeElement() {
 
 function makeFakeStorage(initialBlocked) {
   const sites = { aliexpress: { ...initialBlocked } };
+  const changeListeners = [];
   return {
+    onBlockedSourcesChanged(siteKey, listener) { changeListeners.push([siteKey, listener]); },
+    _changeListeners: changeListeners,
     async getBlockedSources(siteKey) { return { ...sites[siteKey] }; },
     async addBlockedSource(siteKey, sourceId, name) {
       if (!sites[siteKey]) sites[siteKey] = {};
@@ -145,4 +148,18 @@ test('initは商品詳細面でstoreリンク探索と監視を始める', () =>
   loadContentItem(undefined, { documentQueries, observed });
   assert.deepEqual(documentQueries, ['a[href*="/store/"]']);
   assert.equal(observed.length, 1);
+});
+
+test('createButtonは別タブ・popupでのブロック/解除にラベルを追従させる', async () => {
+  const storage = makeFakeStorage({});
+  const item = loadContentItem(storage);
+  const button = await item.createButton('1100223114', 'NailNest Store');
+  assert.deepEqual(storage._changeListeners.map(([site]) => site), ['aliexpress']);
+  const [, listener] = storage._changeListeners[0];
+  await storage.addBlockedSource('aliexpress', '1100223114', 'NailNest Store');
+  await listener({});
+  assert.equal(button.textContent, 'ブロック解除');
+  await storage.removeBlockedSource('aliexpress', '1100223114');
+  await listener({});
+  assert.equal(button.textContent, '🚫 このストアをブロック');
 });

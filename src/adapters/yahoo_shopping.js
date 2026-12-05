@@ -1,7 +1,6 @@
 // Yahoo!ショッピング 検索結果アダプタ（パターンA: DOM から発信元ID を直接取得）。
 // 根拠: docs/survey/ec-sites.md（nagi 実地調査 2026-08-11）・docs/design-site-adapter.md（tsumugi 設計）。
 // 検索結果直下の商品カード内の store.shopping.yahoo.co.jp リンクから storeId を取得する。
-// CSS Modules ハッシュ付きセレクタの壊れを検知するために、スキャン時に0件なら console.warn を出す。
 
 'use strict';
 
@@ -12,7 +11,6 @@ const YAHOO_SHOPPING_ADAPTER = {
 
   // CSS Modules ハッシュ付き（例: SearchResult_SearchResultItem__mJ7vY）。
   // 子要素も同じ class 接頭辞を使うため、検索結果コンテナの直下だけを商品カードとして拾う。
-  // 0件時は CB_SEARCH エンジンが warn を出すのが contract（§4-2 design-site-adapter.md）。
   cardSelector: 'div[class*="SearchResult_SearchResult__"] > div[class^="SearchResult_SearchResultItem__"]',
 
   // カード自体が親 display:flex のフレックスアイテムなので card === wrapper。
@@ -46,7 +44,6 @@ const YAHOO_SHOPPING_ADAPTER = {
         }
       });
       const sourceName = storeHome?.textContent.trim() || sourceId;
-      if (!sourceId) return null;
       return { sourceId, sourceName };
       // 実測例: { sourceId: 'smahoservic', sourceName: 'L&Lスマホサービス' }
     },

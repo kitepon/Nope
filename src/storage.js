@@ -153,6 +153,15 @@ const CB_STORAGE = (() => {
     return () => chrome.storage.onChanged.removeListener(wrapped);
   }
 
+  // blockedSources 全サイト分の変更を購読する（popup の一覧の即時再描画用）。解除関数を返す。
+  function onAllBlockedSourcesChanged(listener) {
+    const wrapped = (changes, area) => {
+      if (area === 'sync' && changes.blockedSources) listener(changes.blockedSources.newValue ?? {});
+    };
+    chrome.storage.onChanged.addListener(wrapped);
+    return () => chrome.storage.onChanged.removeListener(wrapped);
+  }
+
   async function getDisplayMode() {
     const { displayMode } = await chrome.storage.sync.get({ displayMode: DEFAULT_DISPLAY_MODE });
     return normalizeDisplayMode(displayMode);
@@ -175,7 +184,7 @@ const CB_STORAGE = (() => {
 
   return {
     getBlockedSources, addBlockedSource, removeBlockedSource, getAllBlockedSources,
-    getCachedSource, setCachedSource, clearCache, onBlockedSourcesChanged,
+    getCachedSource, setCachedSource, clearCache, onBlockedSourcesChanged, onAllBlockedSourcesChanged,
     getSourceAliases, setSourceAlias, onSourceAliasesChanged,
     getBlockedKeywords, addBlockedKeyword, removeBlockedKeyword, onBlockedKeywordsChanged,
     getDisplayMode, setDisplayMode, onDisplayModeChanged,

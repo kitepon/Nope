@@ -6,8 +6,8 @@
 //   plan成功条件2「片方だけ再出現する状態を許さない」を満たすため、UC形式を正本として正規化する。
 //   handle形式のカードは resolver.canonicalize() で実チャンネル応答（canonical link）から真のUC IDを
 //   解決してから保存・照合する。表示名は識別子として使わない。blockedSources には常にUC IDだけが
-//   キーとして入り、handle→UCの対応は itemSourceCache（storage.getCachedSource/setCachedSource、
-//   AliExpress等と同じ解決キャッシュ）を再利用してsiteKey='youtube'の名前空間に持つ。
+//   キーとして入り、handle→UCの対応は sourceAliases（chrome.storage.sync、storage.getSourceAliases/
+//   setSourceAlias）の siteKey='youtube' に持つ（キャッシュではなくブロック照合に要る正規データ）。
 //   解決できない（fetch失敗・canonical link不在）場合は登録操作を提供しない
 //   （部分登録へのフォールバック禁止・エラーをカード上に明示する。CB_SEARCH側の実装参照）。
 //

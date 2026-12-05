@@ -70,6 +70,8 @@ const CB_ITEM = (() => {
       await refresh();
     });
 
+    // 別タブ・popup・他端末でのブロック/解除にもラベルを追従させる。
+    CB_STORAGE.onBlockedSourcesChanged('aliexpress', refresh);
     await refresh();
     return button;
   }
