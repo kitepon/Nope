@@ -1,5 +1,5 @@
 // AliExpress 検索結果ページで、ブロック済みストアの商品カードを displayMode に応じて2モードで処理する。
-// 実証済み: カードは a.search-card-item、href の /item/(\d+)\.html から productId。
+// 実証済み: カードは a.search-card-item、href の /item/(\d+)\.html（または /ssr/…?productIds=<id>[:<sku>]）から productId。
 // カード自体にストア情報は無いため productId→storeId は CB_MTOP.resolveStoreId（cache優先）で解決する。
 // 外側ラッパ（[class*="search-item-card-wrapper"] → .card-out-wrapper → parentElement の優先順で探索）を対象に、
 // placeholder モード（既定）では中身をマスコット画像（assets/mascot-blocked.png、chrome.runtime.getURL経由で
@@ -91,8 +91,9 @@ const CB_SEARCH = (() => {
 
   /** @param {string} href @returns {string|null} */
   function extractProductId(href) {
-    const match = (href || '').match(/\/item\/(\d+)\.html/);
-    return match ? match[1] : null;
+    // 2026-12-05実測: 一部カードは /ssr/300000512/jp2024update?productIds=<id>:<sku> 等の販促URLへリンクする。
+    const match = (href || '').match(/\/item\/(\d+)\.html|[?&]productIds=(\d+)/);
+    return match ? match[1] || match[2] : null;
   }
 
   /** @param {{closest?: Function, parentElement?: any}} link @returns {any} */

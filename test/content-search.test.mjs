@@ -231,6 +231,14 @@ test('extractProductIdは/item/<id>.htmlからproductIdを取り出す', () => {
   assert.equal(search.extractProductId(''), null);
 });
 
+test('extractProductIdは/ssr/販促URLのproductIdsクエリ先頭のproductIdを取り出す（2026-12-05実DOM）', () => {
+  const search = loadContentSearch();
+  // 実DOMの a.search-card-item href（utparam-url以降を省略）
+  assert.equal(search.extractProductId('https://www.aliexpress.com/ssr/300000512/jp2024update?productIds=1005010706574985:12000053252779661&pha_manifest=ssr&_immersiveMode=true&disableNav=YES&sourceName=SEARCHProduct'), '1005010706574985');
+  assert.equal(search.extractProductId('https://www.aliexpress.com/ssr/300001493/welcomegiftspmpc?spm=pm.sr&businessCode=ug&productIds=1005013469431698&pha_manifest=ssr&sourceName=SEARCH&skuId=12000061204457889'), '1005013469431698');
+  assert.equal(search.extractProductId('https://www.aliexpress.com/ssr/300000512/jp2024update?pha_manifest=ssr'), null);
+});
+
 test('findWrapperは[class*="search-item-card-wrapper"]を最優先で使う', () => {
   const search = loadContentSearch();
   const searchCardWrapper = { tag: 'search-card' };

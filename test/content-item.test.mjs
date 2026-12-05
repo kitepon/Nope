@@ -38,14 +38,15 @@ function makeFakeStorage(initialBlocked) {
   };
 }
 
-function loadContentItem(storage) {
+function loadContentItem(storage, { pathname = '/item/1005010780500067.html', documentQueries = [], observed = [] } = {}) {
   const context = vm.createContext({
+    location: { pathname },
     document: {
-      querySelectorAll: () => [],
+      querySelectorAll: (selector) => { documentQueries.push(selector); return []; },
       body: { appendChild() {} },
       createElement: () => makeFakeElement(),
     },
-    MutationObserver: FakeMutationObserver,
+    MutationObserver: class extends FakeMutationObserver { observe(target) { observed.push(target); } },
     setTimeout: () => {},
     CB_STORAGE: storage ?? { getBlockedSources: async () => ({}) },
   });
@@ -119,4 +120,29 @@ test('createButtonのクリックでブロック済みstoreは解除され表示
   await button.fireClick();
   assert.deepEqual(storage._getSite('aliexpress'), {});
   assert.equal(button.textContent, '🚫 このストアをブロック');
+});
+
+test('isProductPageは/item/の商品詳細面だけを対象にする（2026-12-05実測のURL形）', () => {
+  const item = loadContentItem();
+  assert.equal(item.isProductPage({ pathname: '/item/1005010780500067.html' }), true);
+  assert.equal(item.isProductPage({ pathname: '/w/wholesale-%E3%82%A4%E3%83%A4%E3%83%9B%E3%83%B3.html' }), false);
+  assert.equal(item.isProductPage({ pathname: '/store/1102345678' }), false);
+  assert.equal(item.isProductPage({ pathname: '/ssr/300000512/jp2024update' }), false);
+  assert.equal(item.isProductPage({ pathname: '/' }), false);
+});
+
+test('initは商品詳細面以外ではstoreリンク探索も監視も始めない', () => {
+  const documentQueries = [];
+  const observed = [];
+  loadContentItem(undefined, { pathname: '/w/wholesale-earphone.html', documentQueries, observed });
+  assert.deepEqual(documentQueries, []);
+  assert.deepEqual(observed, []);
+});
+
+test('initは商品詳細面でstoreリンク探索と監視を始める', () => {
+  const documentQueries = [];
+  const observed = [];
+  loadContentItem(undefined, { documentQueries, observed });
+  assert.deepEqual(documentQueries, ['a[href*="/store/"]']);
+  assert.equal(observed.length, 1);
 });
