@@ -68,7 +68,7 @@ node scripts/pack.mjs
 
 `scripts/pack.mjs` rebuilds a ZIP and a stable unpacked tree in `dist/` with the manifest, runtime source, popup, icons, locale catalogs, and mascot images. Developers can load that unpacked tree in Chrome.
 
-Store-listing copy is in [docs/store](docs/store/). Per-site adapters are in [src/adapters](src/adapters/). Locale selection is in [docs/adr/0001-ui-locale.md](docs/adr/0001-ui-locale.md).
+Store-listing copy is in [docs/store](docs/store/). Per-site adapters are in [src/adapters](src/adapters/). Locale selection is in [docs/adr/0001-ui-locale.md](docs/adr/0001-ui-locale.md). The function and data-flow diagrams are in [docs/architecture.md](docs/architecture.md).
 
 ## License
 
@@ -140,7 +140,7 @@ node scripts/pack.mjs
 
 `scripts/pack.mjs`は、manifest、実行時source、popup、icons、locale catalog、マスコット画像だけを含むZIPとstable unpacked面を`dist/`へ再生成します。配布物はChromeのLoad unpackedで開発者が確認できます。
 
-設計・Store申告の詳細は[docs/store](docs/store/)を、対応サイトごとの実装は[src/adapters](src/adapters/)を、locale契約は[docs/adr/0001-ui-locale.md](docs/adr/0001-ui-locale.md)を参照してください。
+設計・Store申告の詳細は[docs/store](docs/store/)を、対応サイトごとの実装は[src/adapters](src/adapters/)を、locale契約は[docs/adr/0001-ui-locale.md](docs/adr/0001-ui-locale.md)を、機能図・データフロー図は[docs/architecture.md](docs/architecture.md)を参照してください。
 
 ## ライセンス
 

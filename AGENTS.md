@@ -4,6 +4,8 @@
 
 指定した発信元やキーワードのコンテンツを、対応する7サイトの検索結果・一覧から非表示にする Chrome 拡張機能（MV3）。工程正本は Lattice store（`.lattice/todo`、plan `nope-v2` / `chromeblocker-release`）。
 
+構造の正本（機能図・データフロー図・storage キー・通信先）: `docs/architecture.md`。
+
 ## コアプロダクト修理の裁定（オーナー 2026-08-10）
 
 ChromeBlocker 開発中に踏んだコアプロダクト（Lattice・peertable 等）の不具合は、回避せず**本体側で修理する**。本体 clone は本プロジェクトの並列フォルダ（`../Lattice`、`../peertable`）にあり、`.claude/settings.local.json` の `additionalDirectories` で参照可。修理後は `npm install -g <clone>` でこの端末へ適用する。push はオーナーの明示指示時のみ。
