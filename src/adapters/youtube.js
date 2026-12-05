@@ -35,17 +35,50 @@
 //   存在するため、rich-item単位より多くヒットし広告・内部要素を誤って拾う（実測: lockup=45件 >
 //   rich-item=37件）。広告カードは getSource が対象リンクを持たずnullを返すため、既存の
 //   「source無しはスキップ」処理で自然に除外される（広告固有の判定コードは不要）。
+// 【Shorts対応（オーナー裁定 2026-12-05・live DOM 2026-12-05、ログアウト状態）】
+//   Shortsカードは検索・ホームとも `ytm-shorts-lockup-view-model`（`-v2` の子）で、リンクは
+//   `/shorts/{videoId}` だけ、チャンネルリンクを持たない。
+//     検索: grid-shelf-view-model > … > div.ytGridShelfViewModelGridShelfItem > ytm-shorts-lockup-view-model-v2 > ytm-shorts-lockup-view-model
+//     ホーム: ytd-rich-shelf-renderer > … > ytd-rich-item-renderer > div#content > ytm-shorts-lockup-view-model-v2 > ytm-shorts-lockup-view-model
+//   チャンネルは同一サイトの oEmbed（/oembed?url=…/shorts/{videoId}）の author_url（/@handle、DOMのhrefと同じ
+//   percent-encoding）で解決し、itemSourceCache へ保存する（パターンCと同じ「解決＋キャッシュ」）。
+//   解決できるまで・失敗時は getSource が null を返し、カードは表示のまま（既存規則）。
+const SHORTS_CARD_TAG = 'ytm-shorts-lockup-view-model';
+const shortsSourceByVideoId = new Map(); // videoId -> {sourceId, sourceName}、解決中・失敗はnull
+let requestShortsSource = () => {}; // ブラウザ起動時に差し替える（videoIdごとに1回だけ呼ぶ）
+
+function isShortsCard(card) {
+  return String(card.tagName || '').toLowerCase() === SHORTS_CARD_TAG;
+}
+
+function getShortsSource(card) {
+  const link = card.querySelector('a[href^="/shorts/"]');
+  const m = link && /^\/shorts\/([\w-]+)/.exec(link.getAttribute('href') || '');
+  if (!m) return null;
+  if (!shortsSourceByVideoId.has(m[1])) {
+    // 失敗は再読込まで再試行しない（パターンCと同じ）。
+    shortsSourceByVideoId.set(m[1], null);
+    requestShortsSource(m[1]);
+  }
+  return shortsSourceByVideoId.get(m[1]);
+}
+
 const YOUTUBE_ADAPTER = {
   siteKey: 'youtube',
   matches: ['*://www.youtube.com/*'],
   isTargetPage: (pageLocation) => ['/', '/results'].includes(pageLocation.pathname || ''),
+  // YouTubeはSPA遷移でパスだけ変わる。CB_SEARCHはこのイベントごとにisTargetPageを判定し直す。
+  navigationEvent: 'yt-navigate-finish',
 
-  // 検索結果（ytd-video-renderer）とホーム（ytd-rich-item-renderer）の両方を1つのadapterで拾う。
+  // 検索結果（ytd-video-renderer）・ホーム（ytd-rich-item-renderer）・両面のShortsを1つのadapterで拾う。
+  // ホームのShortsはytd-rich-item-rendererにも一致するが、チャンネルリンクが無いのでそちらはnullになる。
   // Shadow DOM なし（実測確認）。
-  cardSelector: 'ytd-video-renderer, ytd-rich-item-renderer',
+  cardSelector: `ytd-video-renderer, ytd-rich-item-renderer, ${SHORTS_CARD_TAG}`,
 
-  // どちらの面でもカード自体が block 要素で、display:none で空間が詰まる（実測確認）。
-  getWrapper: (card) => card,
+  // 通常カードはカード自体が block 要素で、display:none で空間が詰まる（実測確認）。
+  // Shortsは棚の1枠（ホームはytd-rich-item-renderer、検索はgrid shelfのitem）ごと隠す。
+  getWrapper: (card) => (isShortsCard(card)
+    && card.closest('ytd-rich-item-renderer, .ytGridShelfViewModelGridShelfItem')) || card,
 
   resolver: {
     type: 'dom_id',
@@ -56,6 +89,8 @@ const YOUTUBE_ADAPTER = {
      * @returns {{ sourceId: string, sourceName: string } | null}
      */
     getSource(card) {
+      if (isShortsCard(card)) return getShortsSource(card);
+
       // handle 形式を優先（より新しい形式）。
       const handleLink = card.querySelector('a[href*="/@"]');
       if (handleLink) {
@@ -146,6 +181,32 @@ const YOUTUBE_ADAPTER = {
       // 実測例（2026-08-11 curl）: 'UCLA_DiR1FfKNvjuUpBHmylQ' → '@NASA'
     },
 
+    /**
+     * ShortsのvideoIdからチャンネル識別子と表示名を、同一サイトのoEmbed応答で解決する。
+     * author_urlが /@handle でも /channel/UC… でもなければthrow（推測しない）。
+     * @param {string} videoId
+     * @returns {Promise<{ sourceId: string, sourceName: string }>}
+     */
+    async resolveShortsSource(videoId) {
+      const url = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/shorts/${videoId}`)}`;
+      let res;
+      try {
+        res = await fetch(url);
+      } catch (err) {
+        throw new Error(`youtube: Shorts解決のfetchに失敗しました videoId=${videoId}: ${err && err.message}`);
+      }
+      if (!res.ok) {
+        throw new Error(`youtube: Shorts解決でHTTPエラー status=${res.status} videoId=${videoId}`);
+      }
+      const data = await res.json();
+      const m = /^https:\/\/www\.youtube\.com\/(?:(@[^/?#]+)|channel\/(UC[^/?#]+))$/.exec((data && data.author_url) || '');
+      if (!m) {
+        throw new Error(`youtube: oEmbedにチャンネルURLがありません videoId=${videoId}`);
+      }
+      return { sourceId: m[1] || m[2], sourceName: data.author_name || '' };
+      // 実測例（2026-12-05）: 'WugTJVFtJ9g' → { sourceId: '@cutecat_catlovers_kitten', sourceName: '毎日ねこちゃん動画🐱' }
+    },
+
     // 【floating button方式（room裁定2026-08-11・bell[107]、オーナー実Chrome実測）】
     //   カード内へ直接挿入する方式（旧: anchor(card)で#dismissible/#contentへ挿入）は、
     //   YouTubeの管理DOM再描画（React的な内部更新）でカードごと破棄され、挿入したボタンも
@@ -158,5 +219,27 @@ const YOUTUBE_ADAPTER = {
 
 // ブラウザ環境で CB_SEARCH エンジンが読み込まれていれば自動起動する。
 if (typeof CB_SEARCH !== 'undefined') {
-  CB_SEARCH.init({ adapter: YOUTUBE_ADAPTER }).start();
+  const engine = CB_SEARCH.init({ adapter: YOUTUBE_ADAPTER });
+  const { siteKey, resolver } = YOUTUBE_ADAPTER;
+  // パターンCと同じ2並列・間隔300msのキューとitemSourceCacheで、Shortsの解決をカードごとに1回だけ行う。
+  const queue = CB_SEARCH.createResolveQueue({ resolveStoreId: (videoId) => resolver.resolveShortsSource(videoId) });
+  requestShortsSource = (videoId) => {
+    CB_STORAGE.getCachedSource(siteKey, videoId)
+      .then((cached) => {
+        if (cached) return typeof cached === 'string' ? { sourceId: cached, sourceName: '' } : cached;
+        return new Promise((resolve, reject) => {
+          queue.enqueue(videoId, (source, err) => (err ? reject(err) : resolve(source)));
+        }).then(async (source) => {
+          await CB_STORAGE.setCachedSource(siteKey, videoId, source.sourceId, source.sourceName);
+          return source;
+        });
+      })
+      .then((source) => {
+        shortsSourceByVideoId.set(videoId, source);
+        // 解決結果だけではDOMが変わらないので、対象面にいる間だけ明示的に再走査する。
+        if (YOUTUBE_ADAPTER.isTargetPage(document.location)) engine.scan(document);
+      })
+      .catch((err) => console.warn(`youtube: Shortsのチャンネル解決に失敗しました videoId=${videoId}`, err));
+  };
+  engine.start();
 }

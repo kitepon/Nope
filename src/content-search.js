@@ -1148,14 +1148,36 @@ const CB_SEARCH = (() => {
       if (isFloatingRegister) pruneFloatingRegisteredCards();
     }
 
+    // content scriptのmatchは同一サイトの詳細面まで含む。対象外面のカード0件は正常なので、
+    // storage・監視・初回0件警告を開始しない。locationを持たないfixtureは従来契約で動かす。
+    function isOnTargetPage() {
+      return typeof adapter.isTargetPage !== 'function' || !doc.location || adapter.isTargetPage(doc.location);
+    }
+
+    let activation = null;
+    let watchingNavigation = false;
+
+    // SPA（YouTube）はページを読み直さずにパスが変わる。adapter.navigationEventのたびに対象面かを
+    // 判定し直し、対象面へ来たら起動（起動済みなら再走査）、対象外では走査しない。
     async function start() {
-      // content scriptのmatchは同一サイトの詳細面まで含む。対象外面のカード0件は正常なので、
-      // storage・監視・初回0件警告を開始しない。locationを持たないfixtureは従来契約で動かす。
-      if (typeof adapter.isTargetPage === 'function'
-          && doc.location
-          && !adapter.isTargetPage(doc.location)) {
+      if (adapter.navigationEvent && !watchingNavigation && doc.addEventListener) {
+        watchingNavigation = true;
+        doc.addEventListener(adapter.navigationEvent, () => {
+          if (!isOnTargetPage()) hideFloatingButtonNow();
+          start();
+        });
+      }
+      if (!isOnTargetPage()) return;
+      if (activation) {
+        await activation; // 初期状態の読込前に走査すると、ブロック済みカードを未ブロックとして処理済みにしてしまう
+        scan(doc);
         return;
       }
+      activation = activate();
+      await activation;
+    }
+
+    async function activate() {
       blockedSources = await storage.getBlockedSources(siteKey);
       displayMode = await storage.getDisplayMode();
       if (resolver.canonicalize) sourceAliases = await storage.getSourceAliases(siteKey);
@@ -1183,7 +1205,9 @@ const CB_SEARCH = (() => {
       }
       scan(doc);
 
-      const observer = new MutationObserver(() => scan(doc));
+      const observer = new MutationObserver(() => {
+        if (isOnTargetPage()) scan(doc);
+      });
       observer.observe(doc.body, { childList: true, subtree: true });
 
       storage.onBlockedSourcesChanged(siteKey, (next) => {
