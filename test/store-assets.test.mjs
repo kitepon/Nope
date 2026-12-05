@@ -93,7 +93,7 @@ test('listing references only the current five screenshots and current Store ass
   }
 });
 
-test('listing, privacy, and submission checklist share the v2.0.2 data boundary', async () => {
+test('listing, privacy, and submission checklist share the v2.0.3 data boundary', async () => {
   const [manifestText, listing, privacy, checklist] = await Promise.all([
     readFile('manifest.json', 'utf8'),
     readFile('docs/store/listing.md', 'utf8'),
@@ -102,16 +102,17 @@ test('listing, privacy, and submission checklist share the v2.0.2 data boundary'
   ]);
   const manifest = JSON.parse(manifestText);
 
-  assert.equal(manifest.version, '2.0.2');
-  assert.match(listing, /v2\.0\.2時点/);
+  assert.equal(manifest.version, '2.0.3');
+  assert.match(listing, /v2\.0\.3時点/);
   assert.match(listing, /Live public package is \*\*v2\.0\.2\*\*/);
   assert.doesNotMatch(listing, /Next ship is \*\*v2\.0\.2\*\*/);
   assert.doesNotMatch(listing, /Live listing is still v2\.0\.1/);
   assert.doesNotMatch(checklist, /次の提出版はv2\.0\.2/);
   assert.doesNotMatch(checklist, /ライブCWSのv2\.0\.1は一般公開済み/);
   assert.match(checklist, /現行公開packageはv2\.0\.2/);
-  assert.match(checklist, /nope-v2\.0\.2\.zip/);
-  assert.match(checklist, /配布packageはversion `2\.0\.2`/);
+  assert.match(checklist, /nope-v2\.0\.3\.zip/);
+  assert.match(checklist, /配布packageはversion `2\.0\.3`/);
+  for (const doc of [listing, privacy]) assert.match(doc, /youtube\.com\/oembed/);
   assert.deepEqual(manifest.permissions, ['storage']);
   for (const entry of manifest.content_scripts) {
     for (const match of entry.matches) assert.ok(listing.includes(match), match);

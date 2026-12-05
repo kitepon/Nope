@@ -1,5 +1,7 @@
 # EC サイト DOM 実地調査
 
+> Historical survey (2026-08-11); selectors here may be outdated. The current code is described in [docs/architecture.md](../architecture.md).
+
 調査者: nagi / 調査日: 2026-08-11  
 調査方法: `agent-browser --session nagi` で各サイトを開き `eval` で DOM を実測。推測と実測を明示して区別する。
 

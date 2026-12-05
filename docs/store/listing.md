@@ -1,10 +1,10 @@
 # Chrome Web Store listing copy
 
-Source text for the Chrome Web Store developer dashboard **Store listing** and **Privacy practices** tabs. Live public package is **v2.0.2** (English default UI; Japanese for `ja*`; Japanese and English listings). 一般公開済み（https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf）。Dashboard save / resubmit is a separate gate. Updating this document does not resubmit the live store. This agent does not scrape or change the live store.
+Source text for the Chrome Web Store developer dashboard **Store listing** and **Privacy practices** tabs. Live public package is **v2.0.2** (English default UI; Japanese for `ja*`; Japanese and English listings). This document is the source text for the **v2.0.3** package in this repository; the live listing keeps v2.0.2 until v2.0.3 is submitted and passes review. 一般公開済み（https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf）。Dashboard save / resubmit is a separate gate. Updating this document does not resubmit the live store. This agent does not scrape or change the live store.
 
 Default listing locale is **English**. Keep **Japanese** as an additional locale. Do not apply a store-highlight treatment, and do not add a marquee or wide promotional image.
 
-Fact sources: `manifest.json`, `src/storage.js`, `src/mtop.js`, `src/mtop-main-relay.js`, `src/content-item.js`, `popup/popup.html`, `docs/adr/0001-ui-locale.md`, `docs/evidence/store-v2.0.1/`, and Chrome Web Store listing rules (checked 2026-08-15; locale contract added 2026-08-24 JST).
+Fact sources: `manifest.json`, `src/storage.js`, `src/mtop.js`, `src/mtop-main-relay.js`, `src/content-item.js`, `src/adapters/*.js`, `popup/popup.html`, `docs/architecture.md`, `docs/adr/0001-ui-locale.md`, `docs/evidence/store-v2.0.1/`, and Chrome Web Store listing rules (checked 2026-08-15; locale contract added 2026-08-24 JST).
 
 ---
 
@@ -49,7 +49,7 @@ The implementation spans several pages and the popup. Each piece is only a means
 
 ## Permission justification（権限の正当化）
 
-Chrome Web Store の権限一覧には `manifest.json` の `permissions` と `content_scripts.matches` の両方がホストアクセスとして表示される。実際の `manifest.json`（v2.0.2時点）は次の通り:
+Chrome Web Store の権限一覧には `manifest.json` の `permissions` と `content_scripts.matches` の両方がホストアクセスとして表示される。実際の `manifest.json`（v2.0.3時点）は次の通り:
 
 ```json
 "default_locale": "en",
@@ -100,10 +100,11 @@ Yahoo!ショッピングの検索結果ページのみで実行される。
 
 ### ホストアクセス `*://www.youtube.com/*`（content script、検索結果・ホーム）
 
-マッチパターンはYouTube全ページに及ぶが、動画カードが実在する検索結果ページとホームでのみ実質的に動作する。ホームと検索結果の双方で、同じチャンネルを正しくブロック・解除できることを実ブラウザで確認済み。
+マッチパターンはYouTube全ページに及ぶが、動画カードが実在する検索結果ページ（`/results`）とホーム（`/`）でのみ実質的に動作する。YouTubeはページを再読み込みせずに画面を切り替えるため、別のページから検索結果・ホームへ移った時もサイト内遷移イベント（`yt-navigate-finish`）を見て動作を始める。ホームと検索結果の双方で、Shortsを含め同じチャンネルを正しくブロック・解除できることを実ブラウザで確認済み。
 
 - **検索結果ページ・ホーム**（`content-search.js` + `youtube` アダプタ、パターンA）: 動画カード内のチャンネルリンク（`a[href*="/@"]` または `a[href*="/channel/"]`）からチャンネル識別子を取得し、ブロック対象かどうか判定して非表示にするために必要。
-- **チャンネルID解決**: handle形式（`/@handle`）とチャンネルID形式（`/channel/UC...`）が同一チャンネルを指す場合に片方だけブロックが効かなくなる問題を避けるため、ユーザーがチャンネルをブロック/解除する操作をした時だけ（カードの表示・スキャンだけでは発生しない）、当該チャンネル自身のページ（`https://www.youtube.com/@{handle}` または `https://www.youtube.com/channel/{チャンネルID}`）を取得し、応答に含まれる`canonical link`から正本のチャンネルIDを解決する。**アクセス先はYouTube自身のドメインのみ。拡張の開発者サーバーへは何も送信しない。** 解決結果は`chrome.storage.sync`の`sourceAliases`に保存し（blockedSourcesと同じく端末間で共有し、同じhandleへの重複リクエストを他端末でも回避する）、解決に失敗した場合はブロック操作自体を提供しない（表示名などへの推測フォールバックはしない）。
+- **Shortsのチャンネル解決**: ホームと検索結果のShortsカード（`ytm-shorts-lockup-view-model`）にはチャンネルリンクが無い。キャッシュに無いShortsカードが表示されると、カード内の`/shorts/{動画ID}`から動画IDを取り、YouTube自身の公開oEmbed（`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/shorts/{動画ID}`）を取得して、応答の`author_url`（`/@handle`または`/channel/UC...`）と`author_name`からチャンネルを特定する。**アクセス先はYouTube自身のドメインのみ。拡張の開発者サーバーへは何も送信しない。** 解決結果は`chrome.storage.local`の`itemSourceCache`（`youtube:{動画ID}`）に保存し、同じ動画への重複リクエストを回避する。解決に失敗したカードは表示したままにし、ブロック操作を出さない。
+- **チャンネルID解決**: handle形式（`/@handle`）とチャンネルID形式（`/channel/UC...`）が同一チャンネルを指す場合に片方だけブロックが効かなくなる問題を避けるため、ユーザーがチャンネルをブロック/解除する操作をした時だけ（カードの表示・スキャンだけでは発生しない。Shortsの上記oEmbedとは別の通信）、当該チャンネル自身のページ（`https://www.youtube.com/@{handle}` または `https://www.youtube.com/channel/{チャンネルID}`）を取得し、応答に含まれる`canonical link`から正本のチャンネルIDを解決する。**アクセス先はYouTube自身のドメインのみ。拡張の開発者サーバーへは何も送信しない。** 解決結果は`chrome.storage.sync`の`sourceAliases`に保存し（blockedSourcesと同じく端末間で共有し、同じhandleへの重複リクエストを他端末でも回避する）、解決に失敗した場合はブロック操作自体を提供しない（表示名などへの推測フォールバックはしない）。
 
 ### ホストアクセス `*://news.yahoo.co.jp/*`（content script）
 
@@ -119,15 +120,15 @@ Yahoo! JAPAN のトップページのみで実行される。
 
 ### ホストアクセス `*://auctions.yahoo.co.jp/*`（content script）
 
-ヤフオクの検索結果ページのみで実行される。
+マッチパターンはヤフオク全ページに及ぶが、出品カードは検索結果の一覧（`#searchItems`）にだけあるため、実質的には検索結果ページでのみ動作する。
 
-- **検索結果ページ**（`content-search.js` + `yahoo_auctions` アダプタ）: 出品カード（`li.Product`）の `data-auction-id` 属性からオークションIDを取得し、出品者を特定して非表示にするために必要。カード内に出品者リンクが存在しないため、オークション詳細ページを fetch して出品者 ID を解決する（**アクセス先は auctions.yahoo.co.jp のみ。拡張の開発者サーバーへは何も送信しない**）。解決結果はローカルキャッシュ（`chrome.storage.local`）に保存し、同じオークション ID への重複リクエストを回避する。
+- **検索結果ページ**（`content-search.js` + `yahoo_auctions` アダプタ）: 検索結果一覧（`#searchItems`）内で `/jp/auction/{オークションID}` へのリンクを持つ出品カード（`li`）から、そのリンクのオークションIDを取得し、出品者を特定して非表示にするために必要。カードにマウスを乗せると出る「この出品者をブロック」ボタンから、その出品者を登録できる。カード内に出品者リンクが存在しないため、オークション詳細ページを fetch して出品者 ID を解決する（**アクセス先は auctions.yahoo.co.jp のみ。拡張の開発者サーバーへは何も送信しない**）。解決結果はローカルキャッシュ（`chrome.storage.local`）に保存し、同じオークション ID への重複リクエストを回避する。
 
 ### ホストアクセス `*://www.amazon.co.jp/*`（content script）
 
-Amazon.co.jp の検索結果ページのみで実行される。
+Amazon.co.jp の検索結果ページ（`/s`）のみで実際に動作する。
 
-- **検索結果ページ**（`content-search.js` + `amazon` アダプタ）: 商品カード（`div[data-component-type="s-search-result"]`）の `data-asin` 属性から ASIN を取得し、出品者を特定して非表示にするために必要。カード内に出品者リンクが存在しないため、商品詳細ページを fetch して出品者 ID を解決する（**アクセス先は amazon.co.jp のみ。拡張の開発者サーバーへは何も送信しない**）。解決結果はローカルキャッシュ（`chrome.storage.local`）に保存し、同じ ASIN への重複リクエストを回避する。
+- **検索結果ページ**（`content-search.js` + `amazon` アダプタ）: 商品カード（`div[data-component-type="s-search-result"]`）の `data-asin` 属性から ASIN を取得し、出品者を特定して非表示にするために必要。カードにマウスを乗せると出る「この出品者をブロック」ボタンから、その出品者を登録できる。カード内に出品者リンクが存在しないため、商品詳細ページを fetch し、そのページに表示中のオファーの販売元欄だけから出品者 ID を解決する（Amazon.co.jp自身が販売する商品は出品者なしとして扱い、ブロック対象にしない）（**アクセス先は amazon.co.jp のみ。拡張の開発者サーバーへは何も送信しない**）。解決結果はローカルキャッシュ（`chrome.storage.local`）に保存し、同じ ASIN への重複リクエストを回避する。
 
 ---
 
@@ -163,13 +164,14 @@ Amazon.co.jp の検索結果ページのみで実行される。
 > - On Yahoo News and Yahoo! JAPAN, also block articles that contain a keyword you add
 > - Review and remove blocked sources and keywords in the toolbar popup
 > - Show blocked cards as a placeholder, or hide them and collapse the list
+> - On YouTube search and Home, Shorts are blocked by channel too
 >
 > Data
 > - Page URLs, titles, and source identifiers are processed in the browser to decide what to hide
 > - On AliExpress, a site-issued token is used only to sign product-to-store lookups
 > - The extension does not send user data to developer servers or unrelated third parties
 > - The block list and settings are stored with chrome.storage
-> - Source-resolution requests go only to the site you are already viewing
+> - Source-resolution requests go only to the site you are already viewing (for YouTube Shorts, YouTube's own oEmbed endpoint)
 >
 > Coverage
 > Seven service groups and eight surfaces. Surfaces, limits, and current behavior are on the product page and in the public source.
@@ -188,13 +190,14 @@ Amazon.co.jp の検索結果ページのみで実行される。
 > - Yahoo!ニュース／Yahoo! JAPANでは、指定キーワードを含む記事もブロック
 > - 拡張アイコンのポップアップから、ブロック中の発信元やキーワードを確認・削除
 > - ブロック済みコンテンツは、プレースホルダー表示または完全に非表示にして詰める表示から選択
+> - YouTubeの検索結果とホームでは、Shortsもチャンネル単位でブロック
 >
 > 【データの扱い】
 > - ブロック判定のため、対応ページのURL・タイトル・発信元をブラウザ内で処理します
 > - AliExpressでは、同サイト発行トークンを商品識別用の署名生成にのみ利用します
 > - 開発者や無関係な第三者が運営するサーバーへユーザーデータを送信しません
 > - ブロックリストと設定はchrome.storageを利用して保存します
-> - 発信元の解決に必要な通信は、閲覧対象サイト自身のドメインに対してのみ行います
+> - 発信元の解決に必要な通信は、閲覧対象サイト自身のドメインに対してのみ行います（YouTubeのShortsはYouTube自身のoEmbed）
 >
 > 【対応範囲】
 > 7サービス群・8対応面。対応面、制約、現在の動作状況は製品ページと公開sourceで確認できます。
@@ -251,4 +254,4 @@ English caption overlays use the same 2026-08-15 raw captures. In-page host UI m
 - **Small promo tile（440×280）, English listing**: `assets/store/en/small-promo-440x280.png`
 - **Marquee**: Do not create. Optional, and not a required field before publish. Do not add a wide promotional image.
 
-v2.0.2のlistingはChrome Web Storeで一般公開済み（日本語listingと英語listing）。Dashboard保存、審査取消、再申請、publishはこのlisting契約の更新だけでは実施しない。
+v2.0.2のlistingはChrome Web Storeで一般公開済み（日本語listingと英語listing）。v2.0.3では上の説明文（Shortsの行と通信先の補足）と、YouTube・ヤフオク・Amazon.co.jpのPermission justificationが変わる。Dashboard保存、審査取消、再申請、publishはこのlisting契約の更新だけでは実施しない。

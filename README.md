@@ -12,7 +12,9 @@ The UI follows the browser language: Japanese for `ja*`, English otherwise (`doc
 
 ## Current distribution
 
-**v2.0.2 is the current public package.** The UI is English by default (Japanese for `ja*`). The live Chrome Web Store is **v2.0.2** in Japanese and English. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf). The public source and this README are the 2.0.2 package.
+**This repository and this README are the v2.0.3 package.** The UI is English by default (Japanese for `ja*`). The live Chrome Web Store is **v2.0.2** in Japanese and English, and keeps showing v2.0.2 until v2.0.3 is submitted and passes the store review. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf).
+
+New in v2.0.3 (not in the store until that review passes): YouTube Shorts on search and Home can be blocked by channel, Yahoo Auctions search works with the current page layout and has an in-card seller block button, AliExpress promotion cards are recognized, Amazon reads the seller of the offer shown on the product page, and the popup follows changes made on other pages.
 
 Developers who want to inspect the source should use **Develop and test** below. Load unpacked is a developer check, not the install path for people using the product.
 
@@ -45,7 +47,7 @@ Only cards whose source can be identified are hidden. Cards that the site DOM no
 | Yahoo! Shopping | Search results | Store |
 | Yahoo Auctions | Search results | Seller |
 | Amazon.co.jp | Search results | Marketplace seller |
-| YouTube | Search results, Home | Channel |
+| YouTube | Search results, Home (including Shorts) | Channel |
 | Yahoo News group | Yahoo News, Yahoo! JAPAN | Publisher, keyword |
 
 Nope is a free Chrome extension. It does not cover every website or every surface on the sites above.
@@ -84,7 +86,9 @@ Nopeは、見たくない発信元や言葉を、対応する検索結果・一�
 
 ## 現在の配布状態
 
-**現行の公開packageはv2.0.2です。** UIは英語default（`ja*`は日本語）。ライブのChrome Web Storeは、日本語listingと英語listingとも**v2.0.2**です。現在の公開版は [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf) から導入してください。公開sourceとこのREADMEはv2.0.2のpackageです。
+**このリポジトリとこのREADMEはv2.0.3のpackageです。** UIは英語default（`ja*`は日本語）。ライブのChrome Web Storeは、日本語listingと英語listingとも**v2.0.2**です。v2.0.3を提出して審査を通るまで、ストアはv2.0.2のままです。現在の公開版は [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf) から導入してください。
+
+v2.0.3の変更点（審査を通るまでストア版には入っていません）: YouTubeの検索結果とホームのShortsをチャンネル単位でブロックできます。ヤフオクの検索結果が現在のページ構成で動き、カード内に出品者のブロックボタンが出ます。AliExpressのプロモーションカードも認識します。Amazonは商品ページに表示中のオファーの販売者を読みます。popupは他のページでの変更に追従します。
 
 開発者がsourceから確認する場合は、下の「開発・テスト」を使ってください。Load unpackedは開発者向けの確認手順であり、一般利用者向けの導入手順ではありません。
 
@@ -117,7 +121,7 @@ Nopeは、見たくない発信元や言葉を、対応する検索結果・一�
 | Yahoo!ショッピング | 検索結果 | 出品ストア |
 | ヤフオク | 検索結果 | 出品者 |
 | Amazon.co.jp | 検索結果 | マーケットプレイス販売者 |
-| YouTube | 検索結果 | チャンネル |
+| YouTube | 検索結果・ホーム（Shortsを含む） | チャンネル |
 | Yahooニュース群 | Yahoo!ニュース・Yahoo! JAPAN | 出版社・キーワード |
 
 NopeはChrome向け、無料の拡張です。すべてのWebサイトやすべての表示面には対応しません。

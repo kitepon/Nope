@@ -1,6 +1,6 @@
 # Nope privacy policy
 
-Last updated: 2026-08-24 (JST)
+Last updated: 2026-12-05 (JST)
 
 Public URL (Chrome Web Store): https://github.com/kitepon/Nope/blob/main/docs/store/privacy.md
 
@@ -22,13 +22,18 @@ Stored data stays in `chrome.storage` on the user's device (and Chrome sync dest
 
 Network requests for source resolution go only to the site you are already viewing (AliExpress, Yahoo Auctions, Amazon.co.jp, YouTube). Other supported sites use the visible DOM only.
 
+- When search results are shown, the extension looks up each card not yet in its cache: AliExpress product ID to store ID (`acs.aliexpress.com` internal API `mtop.aliexpress.pdp.pc.query`), Yahoo Auctions auction page (`auctions.yahoo.co.jp/jp/auction/{auctionId}`) to seller, Amazon.co.jp product page (`www.amazon.co.jp/dp/{ASIN}`) to the seller of the offer shown there.
+- On YouTube search and Home, each Shorts card not yet in the cache is looked up through YouTube's own oEmbed endpoint (`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/shorts/{videoId}`) to find its channel, because Shorts cards carry no channel link.
+- On YouTube, the channel page (`www.youtube.com/@{handle}` or `www.youtube.com/channel/{channelId}`) is requested only when you block or unblock a channel, to match the two ID forms.
+- Results are cached on this device only, in `chrome.storage.local` (`itemSourceCache`, up to 5000 entries, oldest removed first): the store ID for AliExpress, and the source ID and display name for Yahoo Auctions, Amazon.co.jp, and YouTube Shorts. The YouTube handle-to-channel-ID mapping is stored in `chrome.storage.sync` (`sourceAliases`). Failed lookups are not cached. "Clear cache" in the popup removes `itemSourceCache`.
+
 The UI language follows the browser (`ja*` → Japanese, otherwise English). That choice does not change what data is processed.
 
 ---
 
 # Nope — 見たくないもの見せません プライバシーポリシー
 
-最終更新日: 2026-08-24
+最終更新日: 2026-12-05
 
 公開 URL（Chrome Web Store 申告用）: https://github.com/kitepon/Nope/blob/main/docs/store/privacy.md
 
@@ -66,7 +71,7 @@ Chrome Web Storeの分類に沿うと、本拡張が機能提供のために取�
 | ブロック対象のキーワード | `chrome.storage.sync`（キー `blockedKeywords`） | Yahoo ニュース / Yahoo! JAPAN でユーザーが登録したキーワード | 同上 |
 | 表示モード設定 | `chrome.storage.sync`（キー `displayMode`） | ブロック済みカードを「プレースホルダー表示」「完全非表示」のどちらにするかの選択 | 同上 |
 | 発信元IDの別形式対応 | `chrome.storage.sync`（キー `sourceAliases`） | YouTubeのチャンネルhandle（`@xxx`）とチャンネルID（`UCxxx`）の対応関係（ユーザーがブロック/解除操作をした時だけ解決・保存） | ユーザーの Google アカウントでログインした端末間 |
-| 発信元の解決キャッシュ | `chrome.storage.local`（キー `itemSourceCache`） | サイトと商品・オークションIDから解決した発信元IDの対応（最大5000件、超過分は古いものから自動削除） | この端末のみ（同期されない） |
+| 発信元の解決キャッシュ | `chrome.storage.local`（キー `itemSourceCache`） | サイトと商品ID・オークションID・ASIN・YouTube Shortsの動画IDから解決した発信元の対応。AliExpressはストアIDだけ、ヤフオク・Amazon.co.jp・YouTube Shortsは発信元IDと表示名（最大5000件、超過分は古いものから自動削除。解決に失敗した結果は保存しない。popupの「キャッシュクリア」で消去できる） | この端末のみ（同期されない） |
 
 `chrome.storage.sync` は Chrome 標準の同期ストレージであり、Google アカウントを介した同期はブラウザ自身が行います。本拡張がこのデータを別途どこかへ送信することはありません。
 
@@ -78,16 +83,17 @@ Chrome Web Storeの分類に沿うと、本拡張が機能提供のために取�
 |---|---|---|---|---|
 | AliExpress | `https://acs.aliexpress.com/` の内部API `mtop.aliexpress.pdp.pc.query` | 商品ID | ストアIDの解決 | 検索結果表示時（カードごと自動） |
 | ヤフオク | `https://auctions.yahoo.co.jp/jp/auction/{オークションID}` | URLに含まれるオークションID | 詳細ページから出品者IDを解決 | 検索結果表示時（カードごと自動） |
-| Amazon.co.jp | `https://www.amazon.co.jp/dp/{ASIN}` | URLに含まれるASIN | 詳細ページから販売者IDを解決 | 検索結果表示時（カードごと自動） |
-| YouTube | `https://www.youtube.com/@{handle}` または `https://www.youtube.com/channel/{チャンネルID}` | URLに含まれるチャンネルのhandleまたはチャンネルID | handle形式とチャンネルID形式の対応関係を、チャンネル自身のページ応答（`canonical link`）から解決するため | ユーザーがチャンネルをブロック/解除操作した時のみ（検索結果・ホームの表示だけでは発生しない） |
+| Amazon.co.jp | `https://www.amazon.co.jp/dp/{ASIN}` | URLに含まれるASIN | 詳細ページに表示中のオファーの販売者IDを解決 | 検索結果表示時（カードごと自動） |
+| YouTube（Shorts） | `https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/shorts/{動画ID}` | URLに含まれるShortsの動画ID | チャンネルリンクを持たないShortsカードのチャンネル（`author_url`・`author_name`）を、YouTube自身のoEmbed応答から解決 | 検索結果・ホームの表示時（Shortsカードごと自動） |
+| YouTube（チャンネルID対応） | `https://www.youtube.com/@{handle}` または `https://www.youtube.com/channel/{チャンネルID}` | URLに含まれるチャンネルのhandleまたはチャンネルID | handle形式とチャンネルID形式の対応関係を、チャンネル自身のページ応答（`canonical link`）から解決するため | ユーザーがチャンネルをブロック/解除操作した時のみ（検索結果・ホームの表示だけでは発生しない） |
 
 この通信について、誤解を避けるため明確にしておきます。
 
 - **送信先は閲覧中のサービス自身のドメインだけ**です。本拡張の開発者や、閲覧中のサービスと無関係な第三者のサーバーへ送信しません。
-- **本拡張がリクエストへ追加する識別子は、表示中のページに含まれる公開の商品ID・オークションID・チャンネル識別子だけ**です。AliExpressでは同サイトの`_m_h5_tk`トークンから生成した署名も追加します。本拡張が氏名・メールアドレス・住所・支払い情報を読み取って送信することはありません。通常のページアクセスと同様に、ブラウザが対象サービス自身のCookieや標準ヘッダーを自動付与する場合があります。
-- AliExpress の問い合わせはページのコンテキスト内（`content_scripts[].world:"MAIN"`）で署名付きJSONPとして行い、ヤフオク・Amazon.co.jp・YouTube は同一オリジンの公開ページ（商品詳細ページ／チャンネルページ）を取得します。
-- 解決した発信元IDは上記の `itemSourceCache` に、YouTubeのチャンネルID対応関係は `sourceAliases` にのみ保存され、他の宛先へ転送されません。
-- YouTubeのみ、通信はユーザーの明示的なブロック/解除操作をきっかけに発生します。AliExpress・ヤフオク・Amazon.co.jpの問い合わせは検索結果の表示時に自動的に発生します。
+- **本拡張がリクエストへ追加する識別子は、表示中のページに含まれる公開の商品ID・オークションID・ASIN・Shortsの動画ID・チャンネル識別子だけ**です。AliExpressでは同サイトの`_m_h5_tk`トークンから生成した署名も追加します。本拡張が氏名・メールアドレス・住所・支払い情報を読み取って送信することはありません。通常のページアクセスと同様に、ブラウザが対象サービス自身のCookieや標準ヘッダーを自動付与する場合があります。
+- AliExpress の問い合わせはページのコンテキスト内（`content_scripts[].world:"MAIN"`）で署名付きJSONPとして行い、ヤフオク・Amazon.co.jp・YouTube は同一オリジンの公開ページ（商品詳細ページ／チャンネルページ）またはYouTube自身の公開oEmbed応答を取得します。
+- 解決した発信元ID（ヤフオク・Amazon.co.jp・YouTube Shortsは表示名も）は上記の `itemSourceCache` に、YouTubeのチャンネルID対応関係は `sourceAliases` にのみ保存され、他の宛先へ転送されません。
+- AliExpress・ヤフオク・Amazon.co.jpの問い合わせと、YouTubeのShortsカードのoEmbed問い合わせは、検索結果・ホームの表示時にキャッシュにないカードごと自動的に発生します。YouTubeのチャンネルページ取得だけは、ユーザーの明示的なブロック/解除操作をきっかけに発生します。
 - 楽天市場・Yahoo!ショッピング・Yahoo ニュース・Yahoo! JAPAN は表示中の DOM だけで判定し、発信元解決のための追加通信を行いません。
 
 ## Chrome Web Store「Privacy practices」タブでの申告方針
@@ -119,3 +125,4 @@ Chrome Web Storeの分類に沿うと、本拡張が機能提供のために取�
 - 2026-08-15: v2.0.1の固定campaignによる`kitepon.dev` root linkを追記。extension内analyticsを追加しない境界を明記
 - 2026-08-24: 英語本文を同じURLへ追加。UI locale契約（`ja*`は日本語、それ以外は英語）を追記。利用者数は記載しない
 - 2026-08-25: v2.0.2 package。英語default UIのStore更新用。データの取り扱いは2026-08-24と同じ
+- 2026-12-05: v2.0.3 package。YouTube検索結果・ホームのShortsカードについて、YouTube自身のoEmbedへ表示時に自動で問い合わせる通信と、そのキャッシュ（`itemSourceCache`）を追記。Amazon.co.jpは表示中のオファーの販売者だけを読む。英語本文に通信先・タイミング・キャッシュを追記

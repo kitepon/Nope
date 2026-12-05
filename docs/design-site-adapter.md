@@ -1,5 +1,7 @@
 # サイトアダプタ契約・storage スキーマ設計
 
+> Historical design (2026-08-11), partly superseded. The current code is described in [docs/architecture.md](architecture.md) (§7 lists the differences).
+
 設計者: tsumugi / 設計日: 2026-08-11  
 根拠: `docs/survey/ec-sites.md`（nagi）・`docs/survey/media-sites.md`（shiho）の実地調査  
 plan: nope-v2 / task: v1-architecture
