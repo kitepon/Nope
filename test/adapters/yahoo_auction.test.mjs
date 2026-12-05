@@ -1,5 +1,5 @@
 // ヤフオクアダプタ（src/adapters/yahoo_auction.js）のユニットテスト。
-// getItemId・resolveSource のロジックを vm でサンドボックス実行して検証する。
+// cardSelector・getItemId・resolveSource・register のロジックを vm でサンドボックス実行して検証する。
 // 実地確認: fetch() は同一オリジン（auctions.yahoo.co.jp）で CORS なし、
 //           詳細ページが SSR で /seller/{id} を含むことを agent-browser で確認済み（sumire 2026-08-11）。
 import assert from 'node:assert/strict';
@@ -23,12 +23,13 @@ function loadAdapter(fetchImpl) {
   return captured;
 }
 
-function makeCard(auctionId) {
+// 実DOM（2026-12-05 検索「イヤホン」）の #searchItems 内 li から、最初の商品リンクの href だけを残したもの。
+function makeCard(href) {
   return {
     querySelector(selector) {
-      if (selector === 'a[data-auction-id]') {
-        if (!auctionId) return null;
-        return { getAttribute: (attr) => attr === 'data-auction-id' ? auctionId : null };
+      if (selector === 'a[href*="/jp/auction/"]') {
+        if (!href) return null;
+        return { getAttribute: (attr) => attr === 'href' ? href : null };
       }
       return null;
     },
@@ -62,13 +63,30 @@ test('ヤフオク: resolver.typeがasync_resolve', () => {
   assert.equal(adapter.resolver.type, 'async_resolve');
 });
 
-test('ヤフオク: getItemId — data-auction-id 属性からIDを取得', () => {
+test('ヤフオク: カード内ブロックボタンを出品者として登録する', () => {
   const adapter = loadAdapter();
-  const card = makeCard('q1240291994');
-  assert.equal(adapter.resolver.getItemId(card), 'q1240291994');
+  assert.equal(adapter.resolver.register.entityLabel, '出品者');
 });
 
-test('ヤフオク: getItemId — a[data-auction-id]が無ければnull', () => {
+test('ヤフオク: cardSelectorは #searchItems 内の商品リンク付き li だけを拾う', () => {
+  const adapter = loadAdapter();
+  // #searchItems 外の「あなたのお探しの製品はこちらですか？」の li を拾わないこと
+  assert.equal(adapter.cardSelector, '#searchItems li:has(a[href*="/jp/auction/"])');
+});
+
+test('ヤフオク: getItemId — /jp/auction/{id} リンクからIDを取得', () => {
+  const adapter = loadAdapter();
+  const card = makeCard('https://auctions.yahoo.co.jp/jp/auction/w1254932197');
+  assert.equal(adapter.resolver.getItemId(card), 'w1254932197');
+});
+
+test('ヤフオク: getItemId — 英字なしの数字だけのIDも取得', () => {
+  const adapter = loadAdapter();
+  const card = makeCard('https://auctions.yahoo.co.jp/jp/auction/1251781781');
+  assert.equal(adapter.resolver.getItemId(card), '1251781781');
+});
+
+test('ヤフオク: getItemId — 商品リンクが無ければnull', () => {
   const adapter = loadAdapter();
   const card = makeCard(null);
   assert.equal(adapter.resolver.getItemId(card), null);

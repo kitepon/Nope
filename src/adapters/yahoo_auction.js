@@ -1,10 +1,12 @@
 // ヤフオク 検索結果アダプタ（パターンC: 非同期解決）。
 // 根拠: docs/survey/ec-sites.md（nagi 実地調査 2026-08-11）・docs/design-site-adapter.md（tsumugi 設計）。
-// カード li.Product の a[data-auction-id] からオークションIDを取得し、
+// 検索結果 #searchItems 内の li カードの /jp/auction/{id} リンクからオークションIDを取得し、
 // 詳細ページ（https://auctions.yahoo.co.jp/jp/auction/{id}）を fetch して
 // a[href*="/seller/"] から sellerId と sellerName を解決する。
+// 2026-12 の検索面改修で li.Product・a[data-auction-id] は消えた（実測 2026-12-05、カードは
+// #searchItems の grid ul 直下の li。#searchItems 外にも「あなたのお探しの製品はこちらですか？」の li がある）。
 // 実測（sumire 2026-08-11）:
-//   - 検索結果カードに出品者情報は無い（li.Product に seller 関連要素ゼロ）
+//   - 検索結果カードに出品者情報は無い（カード li に /seller/ リンクゼロ、2026-12-05 も同じ）
 //   - 詳細ページは SSR（fetch() でも /seller/{id} を含む HTML が返る）
 //   - 例: /seller/DFvUrXQ8JX9MobKNnv8hnSWJXVbzj テキスト "goanshinkudasai"
 //   - CORS・bot対策なし（同一 auctions.yahoo.co.jp オリジン内 fetch のため）
@@ -14,9 +16,9 @@
 const YAHOO_AUCTIONS_ADAPTER = {
   siteKey: 'yahoo_auctions',
   matches: ['*://auctions.yahoo.co.jp/*'],
-  cardSelector: 'li.Product',
+  cardSelector: '#searchItems li:has(a[href*="/jp/auction/"])',
 
-  // li.Product 自体が親 display:flex のフレックスアイテムなので card === wrapper。
+  // li 自体が親 ul（display:grid）のグリッドアイテムなので card === wrapper。
   getWrapper: (card) => card,
 
   resolver: {
@@ -24,13 +26,14 @@ const YAHOO_AUCTIONS_ADAPTER = {
 
     /**
      * カードからオークション ID を取得する。
-     * @param {Element} card `li.Product` 要素
+     * @param {Element} card `#searchItems` 内の li 要素
      * @returns {string | null}
      */
     getItemId(card) {
-      const a = card.querySelector('a[data-auction-id]');
-      return a ? a.getAttribute('data-auction-id') : null;
-      // 実測例: 'q1240291994'
+      const a = card.querySelector('a[href*="/jp/auction/"]');
+      const m = a && /\/jp\/auction\/([A-Za-z0-9]+)/.exec(a.getAttribute('href') || '');
+      return m ? m[1] : null;
+      // 実測例: 'w1254932197'（英字なしの '1251781781' もある）
     },
 
     /**
@@ -66,6 +69,7 @@ const YAHOO_AUCTIONS_ADAPTER = {
       return { sourceId, sourceName };
       // 実測例: { sourceId: 'DFvUrXQ8JX9MobKNnv8hnSWJXVbzj', sourceName: 'goanshinkudasai' }
     },
+    register: { entityLabel: '出品者' },
   },
 };
 
