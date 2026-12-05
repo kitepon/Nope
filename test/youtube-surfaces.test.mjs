@@ -13,6 +13,7 @@ const MANIFEST = path.join(import.meta.dirname, '..', 'manifest.json');
 const YOUTUBE_WATCH_ADAPTER_PATH = path.join(import.meta.dirname, '..', 'src', 'adapters', 'youtube_watch.js');
 
 class FakeMutationObserver {
+  constructor(callback) { FakeMutationObserver.lastCallback = callback; } // SPA遷移テストがDOM変化を模擬する
   observe() {}
   disconnect() {}
 }
@@ -1019,4 +1020,74 @@ test('【yt-contract-tests】クリック直前にcardの発信元が消えた�
   assert.equal(button.textContent, '⚠ 対象を確認できません');
   assert.equal(button.disabled, true);
   assert.equal(warnings.length, 1, 'fail closedの理由をconsoleへ記録していない');
+});
+
+// ---- SPA遷移（YouTubeのyt-navigate-finish）: isTargetPageを起動時1回だけでなく遷移ごとに判定する ----
+// 旧実装: /watch・/shortsで開いたタブは再読込まで起動せず、/で開いたタブは遷移後も走査し続けた。
+function makeNavHarness({ pathname, blocked = {} }) {
+  const location = { pathname };
+  const counts = { blockedReads: 0, scans: 0 };
+  const card = makeFakeYoutubeCardWrapper(300);
+  const doc = makeFakeDoc({ getCards: () => { counts.scans += 1; return [card]; } });
+  doc.location = location;
+  const storage = {
+    getBlockedSources: async () => { counts.blockedReads += 1; return blocked; },
+    onBlockedSourcesChanged: () => {},
+    getDisplayMode: async () => 'placeholder',
+    onDisplayModeChanged: () => {},
+  };
+  const adapter = {
+    ...YOUTUBE_LIKE_ADAPTER,
+    isTargetPage: (loc) => ['/', '/results'].includes(loc.pathname),
+    navigationEvent: 'yt-navigate-finish',
+    resolver: { ...YOUTUBE_LIKE_ADAPTER.resolver, getSource: () => ({ sourceId: 'UCblocked', sourceName: 'Blocked Ch' }) },
+  };
+  return { location, counts, card, doc, storage, adapter };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('SPA遷移: /watchで開いたタブは何もしないが、ホーム・検索へ遷移したら起動する', async () => {
+  const search = loadContentSearch();
+  const h = makeNavHarness({ pathname: '/watch' });
+  await search.init({ document: h.doc, storage: h.storage, adapter: h.adapter }).start();
+  assert.equal(h.counts.blockedReads, 0);
+  assert.equal(h.counts.scans, 0);
+
+  h.location.pathname = '/results';
+  h.doc.dispatch('yt-navigate-finish');
+  await settle();
+  assert.equal(h.counts.blockedReads, 1);
+  assert.ok(h.counts.scans > 0);
+});
+
+test('SPA遷移: 対象外の面ではDOM変化でも走査せず、対象面へ戻ると再走査する（起動は1回だけ）', async () => {
+  const search = loadContentSearch();
+  const h = makeNavHarness({ pathname: '/' });
+  await search.init({ document: h.doc, storage: h.storage, adapter: h.adapter }).start();
+  const scansAfterStart = h.counts.scans;
+
+  h.location.pathname = '/watch';
+  h.doc.dispatch('yt-navigate-finish');
+  FakeMutationObserver.lastCallback();
+  await settle();
+  assert.equal(h.counts.scans, scansAfterStart, '/watchで走査している');
+
+  h.location.pathname = '/results';
+  h.doc.dispatch('yt-navigate-finish');
+  await settle();
+  FakeMutationObserver.lastCallback();
+  assert.equal(h.counts.scans, scansAfterStart + 2);
+  assert.equal(h.counts.blockedReads, 1, '遷移のたびに起動し直している');
+});
+
+test('SPA遷移: 起動中（storage読込前）に遷移イベントが来ても、ブロック済みカードを未ブロックとして処理しない', async () => {
+  const search = loadContentSearch();
+  const h = makeNavHarness({ pathname: '/', blocked: { UCblocked: { name: 'Blocked Ch', addedAt: 0 } } });
+  const started = search.init({ document: h.doc, storage: h.storage, adapter: h.adapter }).start();
+  h.doc.dispatch('yt-navigate-finish');
+  await started;
+  await settle();
+  assert.equal(h.counts.blockedReads, 1);
+  assert.ok(h.card.children.some((c) => c.className === 'cb-blocked-placeholder'), 'ブロック済みカードにplaceholderが無い');
 });

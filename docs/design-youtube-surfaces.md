@@ -16,6 +16,10 @@ plan: nope-youtube-home / task: yt-contract-tests
 | ホーム | `www.youtube.com/`（`watch*`を除く） | 実装済み（yt-home-search、差し戻し1回で修正） | §1-A参照。実DOMはbellがオーナーのログイン済みChromeで実測[86] |
 | 検索結果 | `www.youtube.com/results*` | 既存を再利用（変更ほぼ無し） | `docs/survey/youtube-home-search.md` で実測済み |
 | 視聴ページ関連動画 | `www.youtube.com/watch*` | 完全撤去（yt-watch-retire） | plan成功条件6。介入自体が対象外になる |
+| Shorts（検索のShorts棚・ホームのShorts棚） | `/results*`・`/` の中の棚 | 実装済み（オーナー裁定 2026-12-05） | §1-B参照。2026-12-05 live DOM（ログアウト）で実測 |
+
+SPA遷移（`yt-navigate-finish`）のたびに対象面かを判定し直す。`/watch` や `/shorts/…` で開いたタブも、
+ホーム・検索へ移った時点で動き始め、それ以外の面ではカードを走査しない（2026-12-05 まではページ読込時の1回だけ判定していた）。
 
 ### 1-A. ホームの実DOM（当初の仮定は誤りだった。実測で確定）
 
@@ -40,6 +44,30 @@ ytd-rich-item-renderer ... lockup=true rendered-from-rich-grid
 - **広告カードは `getSource` が対象リンク（`/@`・`/channel/`）を持たずnullを返す**ため、既存の
   「source無しはスキップ」処理（`handleDirectCard`の`if (!source) return;`）で自然に除外される。
   広告固有の判定コードは追加していない。
+
+### 1-B. Shorts の実DOMと発信元の解決（2026-12-05 実測）
+
+```
+検索:   grid-shelf-view-model > … > div.ytGridShelfViewModelGridShelfItem
+          > ytm-shorts-lockup-view-model-v2 > ytm-shorts-lockup-view-model > a[href="/shorts/{videoId}"] ×2
+ホーム: ytd-rich-shelf-renderer > … > ytd-rich-item-renderer > div#content
+          > ytm-shorts-lockup-view-model-v2 > ytm-shorts-lockup-view-model > a[href="/shorts/{videoId}"] ×2
+```
+
+- 実測: 検索「猫」で Shorts 15件（棚2つ）、ホーム（1本視聴後）で 10件。どちらもチャンネルリンク
+  （`/@`・`/channel/`）を持たない。
+- カードは `ytm-shorts-lockup-view-model`、隠す単位は棚の1枠（ホーム `ytd-rich-item-renderer`、
+  検索 `.ytGridShelfViewModelGridShelfItem`）。ホームの外側 `ytd-rich-item-renderer` もcardSelectorに
+  一致するが、チャンネルリンクが無いので `getSource` はnullを返し二重処理にならない。
+- 発信元は同一サイトの oEmbed（`/oembed?format=json&url=https://www.youtube.com/shorts/{videoId}`）の
+  `author_url`（`/@handle`。日本語handleもDOMのhrefと同じpercent-encoding）と `author_name` で解決する。
+  得たhandleは通常カードと同じ `sourceAliases` 経由でUC IDへ正規化される（ブロック済みチャンネルは
+  ブロック時にhandle↔UCの対応が必ず保存されるので、表示時の照合に追加の通信は要らない）。
+- 解決はカードの表示時に自動で行う（パターンCと同じ）。videoIdごとにページ内1回、`itemSourceCache`
+  （`youtube:{videoId}`）に保存し、2並列・間隔300msのキューを通す。解決までと失敗時はカードを表示のままにする。
+- `/shorts/{videoId}` や `/watch` のHTML（約1.4MB）にもUC IDはあるが、oEmbed（1KB未満）で足りるので使わない。
+- 注意: `docs/store/privacy.md` は「YouTubeの通信はブロック/解除操作時のみ」と書いている。Shortsの
+  表示時解決はこれと食い違うため、公開前にプライバシーポリシーとストア申告を更新する必要がある。
 
 ---
 
@@ -240,6 +268,7 @@ CB_SEARCH にも追加する。**現状 CB_SEARCH にはこの検知が無い**�
 （登録元がどちらの面でも、同じ `blockedSources.youtube` を見る）。SPA遷移・無限スクロールは既存の
 `MutationObserver({childList:true, subtree:true})` で追従できることを `docs/survey/youtube-home-search.md`
 で実測済み（新規カードも同一タグ・同一構造、SPA復元もキャッシュ由来で構造は壊れない）。
+SPA遷移で面が変わった時は `YOUTUBE_ADAPTER.navigationEvent`（`yt-navigate-finish`）で起動・再走査・停止を切り替える（§1）。
 
 ---
 

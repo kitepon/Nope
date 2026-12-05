@@ -9,18 +9,45 @@ import vm from 'node:vm';
 
 const SRC = path.join(import.meta.dirname, '..', '..', 'src', 'adapters', 'youtube.js');
 
-function loadAdapter({ fetch: fetchImpl } = {}) {
+// scans: adapterがShorts解決後に呼ぶengine.scanの記録。queueは即時実行（間引きはCB_SEARCH側の責務）。
+function loadAdapterContext({ fetch: fetchImpl, storage = makeStorage(), location = { pathname: '/results' }, consoleImpl = console } = {}) {
   let captured = null;
+  const scans = [];
+  const document = { location };
   const context = vm.createContext({
-    console,
+    console: consoleImpl,
     fetch: fetchImpl,
+    document,
+    CB_STORAGE: storage,
     CB_SEARCH: {
-      init(opts) { captured = opts.adapter; return { start() {} }; },
+      init(opts) { captured = opts.adapter; return { start() {}, scan(root) { scans.push(root); } }; },
+      createResolveQueue: ({ resolveStoreId }) => ({
+        enqueue(itemId, onSettled) {
+          resolveStoreId(itemId).then((source) => onSettled(source, null), (err) => onSettled(null, err));
+        },
+      }),
     },
   });
   vm.runInContext(readFileSync(SRC, 'utf8'), context);
-  return captured;
+  return { adapter: captured, scans, document };
 }
+
+function loadAdapter(options) {
+  return loadAdapterContext(options).adapter;
+}
+
+function makeStorage(initialCache = {}) {
+  const cache = { ...initialCache };
+  return {
+    cache,
+    getCachedSource: async (siteKey, itemId) => cache[`${siteKey}:${itemId}`] ?? null,
+    setCachedSource: async (siteKey, itemId, sourceId, sourceName) => {
+      cache[`${siteKey}:${itemId}`] = sourceName ? { sourceId, sourceName } : sourceId;
+    },
+  };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 // handle形式 (/@handle) と UC形式 (/channel/UC...) の両パターンで querySelector を模倣する。
 function makeCard({ handleHref, handleText, ucHref, ucText } = {}) {
@@ -137,7 +164,7 @@ test('YouTube: matchesに www.youtube.com を含む', () => {
 // 検索結果とホームを1つのadapterで拾うため両方を含む。
 test('YouTube: cardSelectorは検索結果(ytd-video-renderer)とホーム(ytd-rich-item-renderer)の両方を含む', () => {
   const adapter = loadAdapter();
-  assert.equal(adapter.cardSelector, 'ytd-video-renderer, ytd-rich-item-renderer');
+  assert.equal(adapter.cardSelector, 'ytd-video-renderer, ytd-rich-item-renderer, ytm-shorts-lockup-view-model');
 });
 
 test('YouTube: getWrapperはcardをそのまま返す', () => {
@@ -236,4 +263,164 @@ test('YouTube: register.mode は floating で、カード内挿入用のanchor�
 test('YouTube: 登録UIの発信元種別はチャンネルのまま', () => {
   const adapter = loadAdapter();
   assert.equal(adapter.resolver.register.entityLabel, 'チャンネル');
+});
+
+// ---- Shorts（オーナー裁定 2026-12-05） ----
+// live DOM（2026-12-05、ログアウト、検索「猫」とホーム）から縮約: Shortsカードは
+// ytm-shorts-lockup-view-model で、リンクは /shorts/{videoId} の2本だけ（チャンネルリンク無し）。
+//   <ytm-shorts-lockup-view-model class="shortsLockupViewModelHost">
+//     <a href="/shorts/WugTJVFtJ9g" class="shortsLockupViewModelHostEndpoint reel-item-endpoint">…</a>
+//     <h3><a href="/shorts/WugTJVFtJ9g" title="あくび中の猫に…">…</a></h3>
+//   </ytm-shorts-lockup-view-model>
+// 親: 検索は div.ytGridShelfViewModelGridShelfItem、ホームは ytd-rich-item-renderer。
+function makeShortsCard(videoId, wrapperClass) {
+  const wrapper = { className: wrapperClass };
+  return {
+    tagName: 'YTM-SHORTS-LOCKUP-VIEW-MODEL',
+    wrapper,
+    querySelector(selector) {
+      if (selector === 'a[href^="/shorts/"]') {
+        return videoId ? { getAttribute: (attr) => (attr === 'href' ? `/shorts/${videoId}` : null) } : null;
+      }
+      return null; // a[href*="/@"] / a[href*="/channel/"] は無い（実測）
+    },
+    closest(selector) {
+      return selector === 'ytd-rich-item-renderer, .ytGridShelfViewModelGridShelfItem' ? wrapper : null;
+    },
+  };
+}
+
+// live oEmbed応答（2026-12-05、/oembed?format=json&url=https://www.youtube.com/shorts/WugTJVFtJ9g）から縮約。
+const OEMBED_HANDLE = {
+  title: 'あくび中の猫にイタズラ…',
+  author_name: '毎日ねこちゃん動画🐱',
+  author_url: 'https://www.youtube.com/@cutecat_catlovers_kitten',
+  type: 'video',
+};
+// 日本語handleはDOMのhrefと同じpercent-encodingで返る（live: RVSelTEW3b0）。
+const OEMBED_ENCODED_HANDLE = {
+  author_name: '1分動物園',
+  author_url: 'https://www.youtube.com/@1%E5%88%86%E5%8B%95%E7%89%A9%E5%9C%92-c4s',
+};
+
+function oembedFetch(body, calls = []) {
+  return async (url) => {
+    calls.push(url);
+    return { ok: true, status: 200, json: async () => body };
+  };
+}
+
+test('YouTube Shorts: SPA遷移イベントはyt-navigate-finish', () => {
+  assert.equal(loadAdapter().navigationEvent, 'yt-navigate-finish');
+});
+
+test('YouTube Shorts: getWrapperは棚の1枠（検索grid item／ホームrich item）を返し、通常カードはcardのまま', () => {
+  const adapter = loadAdapter();
+  const shorts = makeShortsCard('WugTJVFtJ9g', 'ytGridShelfViewModelGridShelfItem');
+  assert.equal(adapter.getWrapper(shorts), shorts.wrapper);
+  const video = { tagName: 'YTD-RICH-ITEM-RENDERER', closest: () => { throw new Error('通常カードでclosestを呼ばない'); } };
+  assert.equal(adapter.getWrapper(video), video);
+});
+
+test('YouTube Shorts: resolveShortsSourceは同一サイトのoEmbedからhandleと表示名を返す', async () => {
+  const calls = [];
+  const adapter = loadAdapter({ fetch: oembedFetch(OEMBED_HANDLE, calls) });
+  const source = await adapter.resolver.resolveShortsSource('WugTJVFtJ9g');
+  assert.equal(source.sourceId, '@cutecat_catlovers_kitten');
+  assert.equal(source.sourceName, '毎日ねこちゃん動画🐱');
+  assert.deepEqual(calls, ['https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fshorts%2FWugTJVFtJ9g']);
+});
+
+test('YouTube Shorts: percent-encodedのhandleはDOMのhrefと同じ形のまま返す', async () => {
+  const adapter = loadAdapter({ fetch: oembedFetch(OEMBED_ENCODED_HANDLE) });
+  const source = await adapter.resolver.resolveShortsSource('RVSelTEW3b0');
+  assert.equal(source.sourceId, '@1%E5%88%86%E5%8B%95%E7%89%A9%E5%9C%92-c4s');
+});
+
+test('YouTube Shorts: author_urlがUC形式ならUC IDを返す', async () => {
+  const adapter = loadAdapter({ fetch: oembedFetch({ author_name: 'MELLOW SPOT', author_url: 'https://www.youtube.com/channel/UCMJEnW8naproLde7E2GInhw' }) });
+  const source = await adapter.resolver.resolveShortsSource('x');
+  assert.equal(source.sourceId, 'UCMJEnW8naproLde7E2GInhw');
+});
+
+test('YouTube Shorts: チャンネルURLが読めない・HTTPエラー・通信失敗はthrowする（推測しない）', async () => {
+  await assert.rejects(
+    () => loadAdapter({ fetch: oembedFetch({ author_url: 'https://www.youtube.com/user/legacy' }) }).resolver.resolveShortsSource('x'),
+    /チャンネルURLがありません/,
+  );
+  await assert.rejects(
+    () => loadAdapter({ fetch: async () => ({ ok: false, status: 401 }) }).resolver.resolveShortsSource('x'),
+    /HTTPエラー status=401/,
+  );
+  await assert.rejects(
+    () => loadAdapter({ fetch: async () => { throw new Error('network down'); } }).resolver.resolveShortsSource('x'),
+    /fetchに失敗/,
+  );
+});
+
+test('YouTube Shorts: 未解決カードはnull、解決後にitemSourceCacheへ保存して再走査し、以後は解決済みsourceを返す', async () => {
+  const calls = [];
+  const storage = makeStorage();
+  const { adapter, scans, document } = loadAdapterContext({ fetch: oembedFetch(OEMBED_HANDLE, calls), storage });
+  const card = makeShortsCard('WugTJVFtJ9g', 'ytGridShelfViewModelGridShelfItem');
+
+  assert.equal(adapter.resolver.getSource(card), null, '解決前は表示のまま（sourceなし）');
+  assert.equal(adapter.resolver.getSource(makeShortsCard('WugTJVFtJ9g')), null, '同じvideoIdの別カードで再要求しない');
+  await flush();
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(storage.cache['youtube:WugTJVFtJ9g'], { sourceId: '@cutecat_catlovers_kitten', sourceName: '毎日ねこちゃん動画🐱' });
+  assert.deepEqual(scans, [document]);
+  const source = adapter.resolver.getSource(card);
+  assert.equal(source.sourceId, '@cutecat_catlovers_kitten');
+  assert.equal(source.sourceName, '毎日ねこちゃん動画🐱');
+});
+
+test('YouTube Shorts: itemSourceCacheに解決済みなら通信しない', async () => {
+  const calls = [];
+  const storage = makeStorage({ 'youtube:WugTJVFtJ9g': { sourceId: '@cutecat_catlovers_kitten', sourceName: '毎日ねこちゃん動画🐱' } });
+  const { adapter, scans } = loadAdapterContext({ fetch: oembedFetch(OEMBED_HANDLE, calls), storage });
+  const card = makeShortsCard('WugTJVFtJ9g');
+
+  assert.equal(adapter.resolver.getSource(card), null);
+  await flush();
+  assert.equal(calls.length, 0);
+  assert.equal(scans.length, 1);
+  assert.equal(adapter.resolver.getSource(card).sourceId, '@cutecat_catlovers_kitten');
+});
+
+test('YouTube Shorts: 解決失敗はwarnしてカードを表示のままにし、再試行しない', async () => {
+  const calls = [];
+  const warnings = [];
+  const { adapter, scans } = loadAdapterContext({
+    fetch: async (url) => { calls.push(url); return { ok: false, status: 404 }; },
+    consoleImpl: { ...console, warn: (...args) => warnings.push(args) },
+  });
+  const card = makeShortsCard('gone');
+
+  assert.equal(adapter.resolver.getSource(card), null);
+  await flush();
+  assert.equal(adapter.resolver.getSource(card), null);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(scans.length, 0);
+  assert.equal(warnings.length, 1);
+  assert.match(String(warnings[0][0]), /Shortsのチャンネル解決に失敗しました videoId=gone/);
+});
+
+test('YouTube Shorts: 解決完了時に対象外の面（/watch）へ移っていたら再走査しない', async () => {
+  const location = { pathname: '/results' };
+  const { adapter, scans } = loadAdapterContext({ fetch: oembedFetch(OEMBED_HANDLE), location });
+  adapter.resolver.getSource(makeShortsCard('WugTJVFtJ9g'));
+  location.pathname = '/watch';
+  await flush();
+  assert.equal(scans.length, 0);
+});
+
+test('YouTube Shorts: /shorts/リンクの無いShorts要素はnull（通信しない）', async () => {
+  const calls = [];
+  const adapter = loadAdapter({ fetch: oembedFetch(OEMBED_HANDLE, calls) });
+  assert.equal(adapter.resolver.getSource(makeShortsCard(null)), null);
+  await flush();
+  assert.equal(calls.length, 0);
 });

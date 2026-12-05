@@ -24,7 +24,7 @@ permission (`storage`). Every runtime file is a plain script that publishes one 
 | 2 | AliExpress | `*://*.aliexpress.com/*` | isolated, `document_idle` | `md5.js`, `storage.js`, `i18n.js`, `mtop.js`, `content-item.js`, `content-search.js`, `content-aliexpress-init.js` | `CB_ITEM.init()` (bottom of `content-item.js`; returns at once unless `isProductPage(location)`: path `/item/...`) and `CB_SEARCH.init().start()` (`content-aliexpress-init.js`, built-in `ALIEXPRESS_ADAPTER`) |
 | 3 | Rakuten Ichiba | `*://search.rakuten.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/rakuten.js` | `CB_SEARCH.init({adapter: RAKUTEN_ADAPTER}).start()` |
 | 4 | Yahoo! Shopping | `*://shopping.yahoo.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/yahoo_shopping.js` | `CB_SEARCH.init({adapter: YAHOO_SHOPPING_ADAPTER}).start()` |
-| 5 | YouTube | `*://www.youtube.com/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/youtube.js` | `CB_SEARCH.init({adapter: YOUTUBE_ADAPTER}).start()` |
+| 5 | YouTube | `*://www.youtube.com/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/youtube.js` | `CB_SEARCH.init({adapter: YOUTUBE_ADAPTER}).start()`; the same file wires its Shorts resolver to `CB_SEARCH.createResolveQueue` and the engine's `scan` |
 | 6 | Yahoo Auctions | `*://auctions.yahoo.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/yahoo_auction.js` | `CB_SEARCH.init({adapter: YAHOO_AUCTIONS_ADAPTER}).start()` |
 | 7 | Amazon.co.jp | `*://www.amazon.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/amazon.js` | `CB_SEARCH.init({adapter: AMAZON_ADAPTER}).start()` |
 | 8 | Yahoo News | `*://news.yahoo.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `keyword-filter.js`, `content-name.js`, `adapters/yahoo_news.js` | `CB_NAME.init({adapter: CB_ADAPTER_YAHOO_NEWS}).start()` |
@@ -52,7 +52,7 @@ Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blo
 | `src/md5.js` | `CB_MD5` | Self-contained MD5 for the mtop signature (SubtleCrypto has no MD5) |
 | `src/adapters/rakuten.js` | `RAKUTEN_ADAPTER` | Pattern A adapter, starts `CB_SEARCH` |
 | `src/adapters/yahoo_shopping.js` | `YAHOO_SHOPPING_ADAPTER` | Pattern A adapter, starts `CB_SEARCH` |
-| `src/adapters/youtube.js` | `YOUTUBE_ADAPTER` | Pattern A adapter with handle ↔ UC canonicalization and floating button, starts `CB_SEARCH` |
+| `src/adapters/youtube.js` | `YOUTUBE_ADAPTER` | Pattern A adapter with handle ↔ UC canonicalization and floating button; resolves Shorts cards (no channel link) through oEmbed + `itemSourceCache`; starts `CB_SEARCH` |
 | `src/adapters/amazon.js` | `AMAZON_ADAPTER` | Pattern C adapter (fetch `/dp/{asin}`), starts `CB_SEARCH` |
 | `src/adapters/yahoo_auction.js` | `YAHOO_AUCTIONS_ADAPTER` | Pattern C adapter (fetch `/jp/auction/{id}`), starts `CB_SEARCH` |
 | `src/adapters/yahoo_news.js` | `CB_ADAPTER_YAHOO_NEWS` | Pattern B adapter with `getTitle`, starts `CB_NAME` |
@@ -111,8 +111,8 @@ throws when `resolver.type` is not `dom_id` or `async_resolve`.
 
 | Step | Function | Notes |
 |---|---|---|
-| Start gate | `start()` | If `adapter.isTargetPage(doc.location)` is false, returns without reading storage or observing. Checked **once** per content-script load |
-| Initial state | `start()` | `getBlockedSources(siteKey)`, `getDisplayMode()`, `getSourceAliases(siteKey)` (only if `resolver.canonicalize`) |
+| Start gate | `start()`, `isOnTargetPage()` | If `adapter.isTargetPage(doc.location)` is false, returns without reading storage or observing. With `adapter.navigationEvent` (YouTube: `yt-navigate-finish` on `document`) the check is repeated on every SPA navigation: first arrival on a target page runs `activate()` once, later arrivals rescan; leaving hides the floating button. The MutationObserver scans only while on a target page |
+| Initial state | `activate()` | `getBlockedSources(siteKey)`, `getDisplayMode()`, `getSourceAliases(siteKey)` (only if `resolver.canonicalize`) |
 | Scan | `scan(root)` | `querySelectorAll(cardSelector)` → `handleDirectCard` (`dom_id`) or `handleAsyncCard` (`async_resolve`). Zero cards is not warned |
 | Pattern A | `handleDirectCard` → `applyDirectCard` | `resolver.getSource(card)`; stores `{rawSourceId, sourceId: knownCanonicalId(raw), sourceName, wrapper}` in `directCardInfo`; re-reads a card when raw id, name or wrapper changed (YouTube reuses card elements) |
 | Pattern C | `handleAsyncCard` → `applyKnown` | `resolver.getItemId(card)`; groups cards by item id (`asyncCardsByItemId`); one resolution per item id per page load (`asyncStartedItemIds`) |
@@ -138,7 +138,8 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 | `siteKey` | both engines | Key under `blockedSources`, `blockedKeywords`, `sourceAliases`, prefix of `itemSourceCache` keys |
 | `matches` | nobody at runtime | Documentation copy of the manifest match (absent on `ALIEXPRESS_ADAPTER`) |
 | `cardSelector` | both | Card elements, scanned on every mutation |
-| `isTargetPage(location)` | `CB_SEARCH.start` only | Optional start gate |
+| `isTargetPage(location)` | `CB_SEARCH.start` only | Optional start gate (also checked by the MutationObserver callback) |
+| `navigationEvent` | `CB_SEARCH.start` only | Optional `document` event name after which `isTargetPage` is re-checked (YouTube `yt-navigate-finish`) |
 | `getWrapper(card)` | both | Element that is hidden / replaced; `null` skips the card |
 | `getTitle(card)` | `CB_NAME` only | Text matched against keywords |
 | `resolver.type` | both | `dom_id` (A) or `async_resolve` (C) for `CB_SEARCH`; `dom_name` (B) for `CB_NAME` (not validated there) |
@@ -148,6 +149,7 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 | `resolver.noSourceWarning` | C | `{minAttempts, message}`: one `console.warn` when the queue goes idle with ≥ `minAttempts` nulls and zero successes |
 | `resolver.canonicalize(rawId)` | A | Raw id → canonical id (network); enables alias handling |
 | `resolver.findHandleAlias(canonicalId)` | A | Canonical id → raw alias (network); called by `resolveAliasOnDemand` for UC cards |
+| `resolver.resolveShortsSource(videoId)` | YouTube adapter itself | Shorts video id → `{sourceId: '@handle' \| 'UC…', sourceName}` (network); not called by the engine |
 | `resolver.register` | A, C | Opt-in block button: `{entityLabel, mode?, anchor?}`. `entityLabel` picks the button noun via `CB_I18N.entity`; `mode: 'floating'` selects the shared floating button; `anchor(wrapper)` picks the button host |
 
 ### 2-5. Adapters
@@ -157,7 +159,7 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 | `ALIEXPRESS_ADAPTER` (`src/content-search.js`) | `aliexpress` | C (`CB_MTOP`) | `isAliExpressSearchPage`: path `/w` or `/w/...` | `a.search-card-item` (wrapper: `findWrapper` → `[class*="search-item-card-wrapper"]` → `.card-out-wrapper` → parent) | `extractProductId(href)`: `/item/(\d+)\.html`, else the first id of the `productIds` query (`/ssr/…?productIds=<id>[:<sku>]` promo links, 26 of 60 cards on 2026-12-05) | `CB_MTOP.resolveStoreId` → `data.result.SHOP_CARD_PC.sellerInfo.storeNum`; name `''` | None on search cards (§5). Product page (`/item/...` only): `CB_ITEM` button after the first `a[href*="/store/"]` (id `/store/(\d+)`, name = link text minus leading `販売者`) |
 | `RAKUTEN_ADAPTER` (`src/adapters/rakuten.js`) | `rakuten` | A | none (all `search.rakuten.co.jp` pages) | `.dui-card` (wrapper = card) | n/a | id = `data-shop-id`; name = `.content.merchant` text or id | Yes, in-card, entity `ショップ` |
 | `YAHOO_SHOPPING_ADAPTER` (`src/adapters/yahoo_shopping.js`) | `yahoo_shopping` | A | path `/search` | `div[class*="SearchResult_SearchResult__"] > div[class^="SearchResult_SearchResultItem__"]` | n/a | id = first segment of the first `a[href^="https://store.shopping.yahoo.co.jp/"]`; name = text of the link whose pathname is `/{id}/`, else id; ad cards without such a link → `null` | Yes, in-card, entity `ショップ` |
-| `YOUTUBE_ADAPTER` (`src/adapters/youtube.js`) | `youtube` | A + canonicalize | path `/` or `/results` | `ytd-video-renderer, ytd-rich-item-renderer` (wrapper = card) | n/a | raw id = `@handle` from first `a[href*="/@"]`, else `UC…` from `a[href*="/channel/"]`; name = link text. Canonical id = UC (`canonicalize` / `findHandleAlias`) | Yes, **floating**, entity `チャンネル` |
+| `YOUTUBE_ADAPTER` (`src/adapters/youtube.js`) | `youtube` | A + canonicalize | path `/` or `/results`, re-checked on `yt-navigate-finish` | `ytd-video-renderer, ytd-rich-item-renderer, ytm-shorts-lockup-view-model` (wrapper = card; Shorts: closest `ytd-rich-item-renderer` (Home) or `.ytGridShelfViewModelGridShelfItem` (search shelf)) | Shorts only: video id from `a[href^="/shorts/"]` | raw id = `@handle` from first `a[href*="/@"]`, else `UC…` from `a[href*="/channel/"]`; name = link text. Shorts: `@handle` (or `UC…`) and name from oEmbed `author_url` / `author_name`, `null` until resolved. Canonical id = UC (`canonicalize` / `findHandleAlias`) | Yes, **floating**, entity `チャンネル` |
 | `AMAZON_ADAPTER` (`src/adapters/amazon.js`) | `amazon` | C | path `/s` | `div[data-component-type="s-search-result"]` (wrapper = card) | `data-asin` | fetch `/dp/{asin}`; only the shown offer's merchant-info block is read (from the first `odf-feature-text-desktop-merchant-info` up to the next `offer-display-feature-name=`; other offers' `seller=` links, e.g. used or non-sale rows, are ignored); id = first `seller=([A-Z0-9]+)` after `&amp;`, `?` or `&` in that block; name = `#sellerProfileTriggerId` text in that block, else id; no block or no `seller=` in it → `null` (sold by Amazon itself, or no shown offer). `noSourceWarning` min 5 | Yes, in-card, entity `出品者` |
 | `YAHOO_AUCTIONS_ADAPTER` (`src/adapters/yahoo_auction.js`) | `yahoo_auctions` | C | none (all `auctions.yahoo.co.jp` pages) | `#searchItems li:has(a[href*="/jp/auction/"])` (wrapper = card; the scope skips the "あなたのお探しの製品はこちらですか？" list outside `#searchItems`) | `/jp/auction/([A-Za-z0-9]+)` from the first `a[href*="/jp/auction/"]` (e.g. `w1254932197`, `1251781781`) | fetch `/jp/auction/{id}`; id = first `/seller/([^"'?/\s]+)`; name = text of the first `href="…/seller/…"` anchor, else id; no match → throw | Yes, in-card, entity `出品者` |
 | `CB_ADAPTER_YAHOO_NEWS` (`src/adapters/yahoo_news.js`) | `yahoo_news` | B | n/a (`CB_NAME`) | `ul.newsFeed_list > li` | n/a | name = `time.previousElementSibling` text; title = `a[href*="/articles/"]` text minus publisher and time | Yes, `CB_NAME` in-card `🚫 Block this source` (name-only) |
@@ -200,6 +202,14 @@ DOM card -> resolver.getSource(card) -> {sourceId(raw), sourceName}   [null -> p
   -> directCardInfo[card] -> applyDirectCard(card)
   -> blocked = sourceId !== null && !!blockedSources[sourceId]
   -> applyVisibility(...) ; register button (in-card, or floating for YouTube)
+YouTube Shorts card (no channel link; getSource returns null until resolved, card visible):
+  -> video id from a[href^="/shorts/"], once per video id per page (failures not retried until reload)
+  -> CB_STORAGE.getCachedSource('youtube', videoId)          itemSourceCache["youtube:videoId"]
+  -> miss: createResolveQueue (2 parallel, 300 ms) -> resolveShortsSource:
+       fetch www.youtube.com/oembed?format=json&url=https://www.youtube.com/shorts/{videoId}
+       author_url '/@handle' (percent-encoded like DOM hrefs) or '/channel/UC…' -> {sourceId, sourceName: author_name}
+     -> setCachedSource('youtube', videoId, sourceId, sourceName)
+  -> engine.scan(document) if still on a target page -> getSource now returns {sourceId, sourceName} -> same path as above
 Block click (button):
   -> getBlockedSources(siteKey); already blocked -> removeBlockedSource
   -> else resolveBeforeToggle (YouTube only, resolveAliasOnDemand):
@@ -231,7 +241,7 @@ All access goes through `CB_STORAGE` (`src/storage.js`). Writes are read-modify-
 | sync | `blockedKeywords` | `{ [siteKey]: string[] }` raw trimmed strings, de-duplicated on add | popup form (`addBlockedKeyword`), popup Remove and `CB_NAME` placeholder (`removeBlockedKeyword`) | `CB_NAME`, popup, `onBlockedKeywordsChanged(siteKey)` |
 | sync | `displayMode` | `'placeholder'` (default) \| `'collapse'`; unknown values fall back to `'placeholder'` with `console.warn` (`normalizeDisplayMode`) | popup radios (`setDisplayMode`) | both engines, `onDisplayModeChanged` |
 | sync | `sourceAliases` | `{ [siteKey]: { [rawId]: canonicalId } }`; today only `youtube: { '@handle': 'UC…' }` | `CB_SEARCH.resolveAliasOnDemand` (`setSourceAlias`) | `CB_SEARCH` (`getSourceAliases`, `onSourceAliasesChanged`). Not shown or cleared by the popup |
-| local | `itemSourceCache` | `{ "siteKey:itemId": sourceId \| {sourceId, sourceName} }`. AliExpress writes strings; Amazon and Yahoo Auctions write objects | `CB_MTOP.resolveStoreId`, `CB_SEARCH` async `resolveSource` wrapper | `CB_SEARCH.handleAsyncCard`, `CB_MTOP.resolveStoreId`. Removed by popup "Clear cache" (`clearCache`) |
+| local | `itemSourceCache` | `{ "siteKey:itemId": sourceId \| {sourceId, sourceName} }`. AliExpress writes strings; Amazon, Yahoo Auctions and YouTube Shorts (`youtube:{videoId}` → raw `@handle`/`UC…` id) write objects | `CB_MTOP.resolveStoreId`, `CB_SEARCH` async `resolveSource` wrapper, `youtube.js` Shorts resolver | `CB_SEARCH.handleAsyncCard`, `CB_MTOP.resolveStoreId`. Removed by popup "Clear cache" (`clearCache`) |
 
 `itemSourceCache` has **no TTL**. It is capped at 5000 entries (`CACHE_LIMIT`); on overflow the oldest
 inserted keys are dropped (`setCachedSource`). Negative results (`null`, errors) are never cached.
@@ -254,10 +264,10 @@ popup radio / Remove / keyword form
 - **DOM growth / SPA re-render**: both engines run `MutationObserver(() => scan(doc))` on `document.body`
   (`childList`, `subtree`), without debounce. Infinite scroll and re-rendered cards are picked up by the
   next scan. `CB_ITEM` (product pages only) observes until its button is injected, then disconnects.
-- **SPA navigation**: there is no navigation listener (no `yt-navigate-*`, `popstate`, or URL polling).
-  `isTargetPage` is evaluated once in `start()`. A YouTube tab first loaded on a non-target path (for
-  example `/watch`, `/shorts/…`) never starts the engine until a full reload; a tab first loaded on `/` or
   `/results` keeps scanning after SPA navigation to other paths.
+- **SPA navigation**: only adapters with `navigationEvent` (YouTube: `yt-navigate-finish`) are followed.
+  A YouTube tab first loaded on `/watch` or `/shorts/…` starts the engine when it navigates to `/` or
+  `/results`; on other paths the observer does not scan and Shorts resolution does not rescan. Other
 - **YouTube floating button**: repositioned on window `scroll` (capture) and `resize`; hidden when its
   card is disconnected or off screen (`isFloatingTargetVisible`); disconnected cards are pruned on each scan.
 
@@ -270,6 +280,7 @@ popup radio / Remove / keyword form
 | `fetch GET /jp/auction/{auctionId}` | `auctions.yahoo.co.jp` | Each uncached Yahoo Auctions card, automatically on view | `YAHOO_AUCTIONS_ADAPTER.resolver.resolveSource` |
 | `fetch GET /@{handle}` | `www.youtube.com` | Block click on a handle card whose alias is unknown | `YOUTUBE_ADAPTER.resolver.canonicalize` |
 | `fetch GET /channel/{UC…}` | `www.youtube.com` | Block click on a UC card whose handle is unknown | `YOUTUBE_ADAPTER.resolver.findHandleAlias` |
+| `fetch GET /oembed?format=json&url=https://www.youtube.com/shorts/{videoId}` | `www.youtube.com` | Each uncached Shorts card on Home or search, automatically on view | `YOUTUBE_ADAPTER.resolver.resolveShortsSource` |
 
 Nothing else is requested: mascot images are extension resources (`chrome.runtime.getURL`), and the
 kitepon.dev links (placeholder mascot, popup footer) are user-clicked navigations with fixed UTM
@@ -282,7 +293,8 @@ parameters. There is no analytics or backend.
 | State | Owner (single writer API) | Notes |
 |---|---|---|
 | `blockedSources`, `blockedKeywords`, `displayMode`, `sourceAliases` (sync) | `src/storage.js` | Any UI may call the API; key shapes live only in `storage.js` |
-| `itemSourceCache` (local) | `src/storage.js` (`get/setCachedSource`, `clearCache`) | Written for AliExpress by `mtop.js`, for other pattern C sites by `content-search.js` |
+| `itemSourceCache` (local) | `src/storage.js` (`get/setCachedSource`, `clearCache`) | Written for AliExpress by `mtop.js`, for other pattern C sites by `content-search.js`, for YouTube Shorts by `adapters/youtube.js` |
+| Shorts video id → source (`shortsSourceByVideoId`) | `src/adapters/youtube.js` module scope | Per page; `null` while resolving or after a failure |
 | Per-page card state (`directCardInfo`, `asyncCardsByItemId`, `sourceIdByItemId`, button maps) | `CB_SEARCH.init` closure | Lost on reload; per content-script instance |
 | Floating button (`floatingButton`, `floatingHoverCard`, …) | `src/content-search.js` module scope | One per page; only YouTube creates it |
 | Placeholder original-style backup | `originalChildStateByWrapper` WeakMap in each engine | Restored by `removePlaceholder` |
@@ -297,6 +309,7 @@ parameters. There is no analytics or backend.
 | `getItemId` / `getSource` returns null | Card stays visible; no button | `handleAsyncCard`, `handleDirectCard`, `processCard` |
 | Pattern C resolution throws (network, HTTP, no seller link, mtop error, missing `_m_h5_tk` cookie, 10 s timeout) | `console.warn`; card stays visible; not cached; not retried until reload | `handleAsyncCard` queue callback |
 | Amazon returns `null` for ≥ 5 cards and 0 successes | One aggregated `console.warn` | `warnIfAllSourcesMissing` |
+| YouTube Shorts oEmbed fails (network, HTTP, `author_url` neither `/@…` nor `/channel/UC…`) | `console.warn`; card stays visible without button; not cached; not retried until reload | `requestShortsSource` in `src/adapters/youtube.js` |
 | YouTube alias resolution fails on click | No storage write; card shows "Could not resolve identifier" badge (in-card) or a disabled floating button | `ensureRegisterButton` / `handleFloatingButtonClick` → `onResolutionFailed` |
 | Floating click cannot re-identify the card | No storage write; button shows "Could not confirm the target" and stays disabled | `handleFloatingButtonClick` |
 | Placeholder unblock in `CB_NAME` throws | Button text becomes "Could not unblock" | `buildPlaceholderElement` (content-name.js) |
@@ -310,7 +323,7 @@ written (no partial or guessed block).
 | Gap | Where in code | Effect |
 |---|---|---|
 | AliExpress search cards have no in-page block button | `ALIEXPRESS_ADAPTER.resolver` has no `register`. Adding it alone is not enough: `CB_MTOP` caches the store id only (no name), and with `register` set the engine re-queues every name-less cached item (`handleAsyncCard`), so blocked cards would wait in the 300 ms resolve queue on every load, and blocks would be stored as `source:<id>`. Needs a store name from mtop (field not confirmed live: anti-bot wall) or an engine cache rule | Users block AliExpress stores only from the product page (`CB_ITEM`); search cards then hide by cached store id |
-| YouTube Shorts (search shelves, Home Shorts) not covered; in scope by Owner ruling 2026-12-05 | `YOUTUBE_ADAPTER.cardSelector` lists only `ytd-video-renderer, ytd-rich-item-renderer`; `getSource` needs an `a[href*="/@"]` or `a[href*="/channel/"]` inside the card; `isTargetPage` only `/`, `/results` | Shorts items are not hidden and get no block button |
+| YouTube Shorts are resolved on view, but `docs/store/privacy.md` still says YouTube requests happen only on block/unblock | `YOUTUBE_ADAPTER.resolver.resolveShortsSource` (oEmbed, §3-6) | The published privacy text and store disclosure must be updated before this ships |
 
 ## 6. Verification
 
