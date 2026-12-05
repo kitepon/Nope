@@ -21,7 +21,7 @@ permission (`storage`). Every runtime file is a plain script that publishes one 
 | # | Context | Matches | World / run_at | Scripts (load order) | Engine started by |
 |---|---|---|---|---|---|
 | 1 | AliExpress mtop relay | `*://*.aliexpress.com/*` | **MAIN**, `document_start` | `src/mtop-main-relay.js` | IIFE adds a `document` listener |
-| 2 | AliExpress | `*://*.aliexpress.com/*` | isolated, `document_idle` | `md5.js`, `storage.js`, `i18n.js`, `mtop.js`, `content-item.js`, `content-search.js`, `content-aliexpress-init.js` | `CB_ITEM.init()` (bottom of `content-item.js`, every AliExpress page) and `CB_SEARCH.init().start()` (`content-aliexpress-init.js`, built-in `ALIEXPRESS_ADAPTER`) |
+| 2 | AliExpress | `*://*.aliexpress.com/*` | isolated, `document_idle` | `md5.js`, `storage.js`, `i18n.js`, `mtop.js`, `content-item.js`, `content-search.js`, `content-aliexpress-init.js` | `CB_ITEM.init()` (bottom of `content-item.js`; returns at once unless `isProductPage(location)`: path `/item/...`) and `CB_SEARCH.init().start()` (`content-aliexpress-init.js`, built-in `ALIEXPRESS_ADAPTER`) |
 | 3 | Rakuten Ichiba | `*://search.rakuten.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/rakuten.js` | `CB_SEARCH.init({adapter: RAKUTEN_ADAPTER}).start()` |
 | 4 | Yahoo! Shopping | `*://shopping.yahoo.co.jp/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/yahoo_shopping.js` | `CB_SEARCH.init({adapter: YAHOO_SHOPPING_ADAPTER}).start()` |
 | 5 | YouTube | `*://www.youtube.com/*` | isolated, idle | `storage.js`, `i18n.js`, `content-search.js`, `adapters/youtube.js` | `CB_SEARCH.init({adapter: YOUTUBE_ADAPTER}).start()` |
@@ -45,7 +45,7 @@ Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blo
 | `src/content-search.js` | `CB_SEARCH` | Engine for pattern A (`dom_id`) and pattern C (`async_resolve`) adapters; also defines the built-in `ALIEXPRESS_ADAPTER` |
 | `src/content-name.js` | `CB_NAME` | Engine for pattern B (`dom_name`) adapters: name-only source block + keyword block |
 | `src/keyword-filter.js` | `CB_KEYWORD_FILTER` | `normalize` (NFKC + lower case) and `matchesAny` (substring, OR) |
-| `src/content-item.js` | `CB_ITEM` | AliExpress product-page store block button (reads `a[href*="/store/"]`) |
+| `src/content-item.js` | `CB_ITEM` | AliExpress product-page (`/item/...` only) store block button (reads `a[href*="/store/"]`) |
 | `src/content-aliexpress-init.js` | none | Starts `CB_SEARCH` with its default (AliExpress) adapter |
 | `src/mtop.js` | `CB_MTOP` | AliExpress productId → storeId through the mtop API, signs with `CB_MD5`, caches through `CB_STORAGE` |
 | `src/mtop-main-relay.js` | none (IIFE) | MAIN-world JSONP executor for `CB_MTOP` (isolated-world script tags do not execute in MAIN) |
@@ -98,7 +98,7 @@ manifest content_scripts                                   popup/popup.html
 | `CB_SEARCH` (`src/content-search.js`) | `extractProductId`, `findWrapper`, `applyVisibility`, `createResolveQueue`, `isAliExpressSearchPage`, `init(deps) → {start, scan}` | adapters A/C, `content-aliexpress-init.js` |
 | `CB_NAME` (`src/content-name.js`) | `applyVisibility`, `init(deps) → {start, scan}` | `yahoo_news.js`, `yahoo_japan.js` |
 | `CB_KEYWORD_FILTER` (`src/keyword-filter.js`) | `normalize`, `matchesAny` | `CB_NAME.findMatchingKeyword` |
-| `CB_ITEM` (`src/content-item.js`) | `extractStoreId`, `extractStoreName`, `findStoreLink`, `createButton`, `init` | self (`CB_ITEM.init()` at file end) |
+| `CB_ITEM` (`src/content-item.js`) | `extractStoreId`, `extractStoreName`, `findStoreLink`, `createButton`, `isProductPage`, `init` | self (`CB_ITEM.init()` at file end) |
 | `CB_MTOP` (`src/mtop.js`) | `readToken`, `buildData`, `buildUrl`, `parseJsonp`, `extractStoreId`, `isTokenError`, `fetchViaJsonp`, `resolveStoreId` | `CB_SEARCH.init` (AliExpress branch of `resolveSource`) |
 | `src/mtop-main-relay.js` | listener on `cb-mtop-request`, emits `cb-mtop-response` | `CB_MTOP.fetchViaJsonp` |
 | `CB_MD5` (`src/md5.js`) | `md5` | `CB_MTOP.buildUrl` |
@@ -154,7 +154,7 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 
 | Adapter (file) | siteKey | Pattern | isTargetPage | cardSelector | Item id | Source id / name | In-page block button |
 |---|---|---|---|---|---|---|---|
-| `ALIEXPRESS_ADAPTER` (`src/content-search.js`) | `aliexpress` | C (`CB_MTOP`) | `isAliExpressSearchPage`: path `/w` or `/w/...` | `a.search-card-item` (wrapper: `findWrapper` → `[class*="search-item-card-wrapper"]` → `.card-out-wrapper` → parent) | `extractProductId(href)`: `/item/(\d+)\.html` | `CB_MTOP.resolveStoreId` → `data.result.SHOP_CARD_PC.sellerInfo.storeNum`; name `''` | None on search cards. Product page: `CB_ITEM` button after the first `a[href*="/store/"]` (id `/store/(\d+)`, name = link text minus leading `販売者`) |
+| `ALIEXPRESS_ADAPTER` (`src/content-search.js`) | `aliexpress` | C (`CB_MTOP`) | `isAliExpressSearchPage`: path `/w` or `/w/...` | `a.search-card-item` (wrapper: `findWrapper` → `[class*="search-item-card-wrapper"]` → `.card-out-wrapper` → parent) | `extractProductId(href)`: `/item/(\d+)\.html`, else the first id of the `productIds` query (`/ssr/…?productIds=<id>[:<sku>]` promo links, 26 of 60 cards on 2026-12-05) | `CB_MTOP.resolveStoreId` → `data.result.SHOP_CARD_PC.sellerInfo.storeNum`; name `''` | None on search cards (§5). Product page (`/item/...` only): `CB_ITEM` button after the first `a[href*="/store/"]` (id `/store/(\d+)`, name = link text minus leading `販売者`) |
 | `RAKUTEN_ADAPTER` (`src/adapters/rakuten.js`) | `rakuten` | A | none (all `search.rakuten.co.jp` pages) | `.dui-card` (wrapper = card) | n/a | id = `data-shop-id`; name = `.content.merchant` text or id | Yes, in-card, entity `ショップ` |
 | `YAHOO_SHOPPING_ADAPTER` (`src/adapters/yahoo_shopping.js`) | `yahoo_shopping` | A | path `/search` | `div[class*="SearchResult_SearchResult__"] > div[class^="SearchResult_SearchResultItem__"]` | n/a | id = first segment of the first `a[href^="https://store.shopping.yahoo.co.jp/"]`; name = text of the link whose pathname is `/{id}/`, else id; ad cards without such a link → `null` | Yes, in-card, entity `ショップ` |
 | `YOUTUBE_ADAPTER` (`src/adapters/youtube.js`) | `youtube` | A + canonicalize | path `/` or `/results` | `ytd-video-renderer, ytd-rich-item-renderer` (wrapper = card) | n/a | raw id = `@handle` from first `a[href*="/@"]`, else `UC…` from `a[href*="/channel/"]`; name = link text. Canonical id = UC (`canonicalize` / `findHandleAlias`) | Yes, **floating**, entity `チャンネル` |
@@ -253,7 +253,7 @@ popup radio / Remove / keyword form
 
 - **DOM growth / SPA re-render**: both engines run `MutationObserver(() => scan(doc))` on `document.body`
   (`childList`, `subtree`), without debounce. Infinite scroll and re-rendered cards are picked up by the
-  next scan. `CB_ITEM` observes until its button is injected, then disconnects.
+  next scan. `CB_ITEM` (product pages only) observes until its button is injected, then disconnects.
 - **SPA navigation**: there is no navigation listener (no `yt-navigate-*`, `popstate`, or URL polling).
   `isTargetPage` is evaluated once in `start()`. A YouTube tab first loaded on a non-target path (for
   example `/watch`, `/shorts/…`) never starts the engine until a full reload; a tab first loaded on `/` or
@@ -309,7 +309,7 @@ written (no partial or guessed block).
 
 | Gap | Where in code | Effect |
 |---|---|---|
-| AliExpress cards linking to `/ssr/…?productIds=<id>:<sku>` | `extractProductId` only accepts `/item/(\d+)\.html` (`src/content-search.js`) | `getItemId` returns null, card is skipped (never resolved, never hidden) |
+| AliExpress search cards have no in-page block button | `ALIEXPRESS_ADAPTER.resolver` has no `register`. Adding it alone is not enough: `CB_MTOP` caches the store id only (no name), and with `register` set the engine re-queues every name-less cached item (`handleAsyncCard`), so blocked cards would wait in the 300 ms resolve queue on every load, and blocks would be stored as `source:<id>`. Needs a store name from mtop (field not confirmed live: anti-bot wall) or an engine cache rule | Users block AliExpress stores only from the product page (`CB_ITEM`); search cards then hide by cached store id |
 | YouTube Shorts (search shelves, Home Shorts) not covered; in scope by Owner ruling 2026-12-05 | `YOUTUBE_ADAPTER.cardSelector` lists only `ytd-video-renderer, ytd-rich-item-renderer`; `getSource` needs an `a[href*="/@"]` or `a[href*="/channel/"]` inside the card; `isTargetPage` only `/`, `/results` | Shorts items are not hidden and get no block button |
 
 ## 6. Verification

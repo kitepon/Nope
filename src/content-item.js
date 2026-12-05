@@ -74,7 +74,14 @@ const CB_ITEM = (() => {
     return button;
   }
 
+  /** @param {{pathname?: string}} pageLocation */
+  function isProductPage(pageLocation) {
+    return /^\/item\//.test(pageLocation.pathname || '');
+  }
+
   function init() {
+    // manifestは検索面と共用で全AliExpressページへ注入されるため、商品詳細面以外では何もしない。
+    if (!isProductPage(location)) return;
     let injected = false;
 
     async function tryInject() {
@@ -94,7 +101,7 @@ const CB_ITEM = (() => {
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
-  return { extractStoreId, extractStoreName, findStoreLink, createButton, init };
+  return { extractStoreId, extractStoreName, findStoreLink, createButton, isProductPage, init };
 })();
 
 CB_ITEM.init();
