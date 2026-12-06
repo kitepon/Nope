@@ -47,7 +47,7 @@ Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blo
 | `src/keyword-filter.js` | `CB_KEYWORD_FILTER` | `normalize` (NFKC + lower case) and `matchesAny` (substring, OR) |
 | `src/content-item.js` | `CB_ITEM` | AliExpress product-page (`/item/...` only) store block button (reads `a[href*="/store/"]`); label follows `onBlockedSourcesChanged('aliexpress')` |
 | `src/content-aliexpress-init.js` | none | Starts `CB_SEARCH` with its default (AliExpress) adapter |
-| `src/mtop.js` | `CB_MTOP` | AliExpress productId → storeId through the mtop API, signs with `CB_MD5`, caches through `CB_STORAGE` |
+| `src/mtop.js` | `CB_MTOP` | AliExpress productId → `{sourceId, sourceName}` through the mtop API, signs with `CB_MD5`, caches through `CB_STORAGE` |
 | `src/mtop-main-relay.js` | none (IIFE) | MAIN-world JSONP executor for `CB_MTOP` (isolated-world script tags do not execute in MAIN) |
 | `src/md5.js` | `CB_MD5` | Self-contained MD5 for the mtop signature (SubtleCrypto has no MD5) |
 | `src/adapters/rakuten.js` | `RAKUTEN_ADAPTER` | Pattern A adapter, starts `CB_SEARCH` |
@@ -77,7 +77,7 @@ manifest content_scripts                                   popup/popup.html
  content-aliexpress-init.js --init().start()----> |  |  |  |           |
                                                   |  |  |  +--> CB_I18N (i18n.js) <--+--- CB_NAME, CB_ITEM
                                                   |  |  +-----> CB_STORAGE (storage.js) <-- CB_POPUP, CB_NAME, CB_ITEM, CB_MTOP
-                                                  |  +-- AliExpress only --> CB_MTOP.resolveStoreId (mtop.js)
+                                                  |  +-- AliExpress only --> CB_MTOP.resolveStore (mtop.js)
                                                   |                            |-> CB_MD5.md5 (md5.js)
                                                   |                            |-> CustomEvent 'cb-mtop-request'
                                                   |                            |     -> mtop-main-relay.js (MAIN world)
@@ -99,7 +99,7 @@ manifest content_scripts                                   popup/popup.html
 | `CB_NAME` (`src/content-name.js`) | `applyVisibility`, `init(deps) → {start, scan}` | `yahoo_news.js`, `yahoo_japan.js` |
 | `CB_KEYWORD_FILTER` (`src/keyword-filter.js`) | `normalize`, `matchesAny` | `CB_NAME.findMatchingKeyword` |
 | `CB_ITEM` (`src/content-item.js`) | `extractStoreId`, `extractStoreName`, `findStoreLink`, `createButton`, `isProductPage`, `init` | self (`CB_ITEM.init()` at file end) |
-| `CB_MTOP` (`src/mtop.js`) | `readToken`, `buildData`, `buildUrl`, `parseJsonp`, `extractStoreId`, `isTokenError`, `fetchViaJsonp`, `resolveStoreId` | `CB_SEARCH.init` (AliExpress branch of `resolveSource`) |
+| `CB_MTOP` (`src/mtop.js`) | `readToken`, `buildData`, `buildUrl`, `parseJsonp`, `extractStore`, `extractStoreId`, `isTokenError`, `fetchViaJsonp`, `resolveStore`, `resolveStoreId` | `CB_SEARCH.init` (AliExpress branch of `resolveSource`) |
 | `src/mtop-main-relay.js` | listener on `cb-mtop-request`, emits `cb-mtop-response` | `CB_MTOP.fetchViaJsonp` |
 | `CB_MD5` (`src/md5.js`) | `md5` | `CB_MTOP.buildUrl` |
 | `CB_POPUP` (`popup/popup.js`) | `siteLabel`, `formatDate`, `sortEntries`, `renderSiteGroup`, `renderSourceRow`, `renderBlockedList`, `renderKeywordList`, `bindDisplayModeControl`, `followStorageChanges`, `init` | self (`CB_POPUP.init()` at file end) |
@@ -145,7 +145,7 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 | `resolver.type` | both | `dom_id` (A) or `async_resolve` (C) for `CB_SEARCH`; `dom_name` (B) for `CB_NAME` (not validated there) |
 | `resolver.getSource(card)` | A, B | A: `{sourceId, sourceName} \| null`; B: `{sourceName} \| null` |
 | `resolver.getItemId(card)` | C | Item id or `null` (card skipped) |
-| `resolver.resolveSource(itemId)` | C | `Promise<{sourceId, sourceName} \| null>`; `null` = item has no source (normal); throw = failure. If absent, `CB_SEARCH` uses `CB_MTOP.resolveStoreId` (AliExpress) |
+| `resolver.resolveSource(itemId)` | C | `Promise<{sourceId, sourceName} \| null>`; `null` = item has no source (normal); throw = failure. If absent, `CB_SEARCH` uses `CB_MTOP.resolveStore` (AliExpress) |
 | `resolver.noSourceWarning` | C | `{minAttempts, message}`: one `console.warn` when the queue goes idle with ≥ `minAttempts` nulls and zero successes |
 | `resolver.canonicalize(rawId)` | A | Raw id → canonical id (network); enables alias handling |
 | `resolver.findHandleAlias(canonicalId)` | A | Canonical id → raw alias (network); called by `resolveAliasOnDemand` for UC cards |
@@ -156,7 +156,7 @@ unblocked card gets the hover/focus `.cb-source-block-button` (`ensureSourceButt
 
 | Adapter (file) | siteKey | Pattern | isTargetPage | cardSelector | Item id | Source id / name | In-page block button |
 |---|---|---|---|---|---|---|---|
-| `ALIEXPRESS_ADAPTER` (`src/content-search.js`) | `aliexpress` | C (`CB_MTOP`) | `isAliExpressSearchPage`: path `/w` or `/w/...` | `a.search-card-item` (wrapper: `findWrapper` → `[class*="search-item-card-wrapper"]` → `.card-out-wrapper` → parent) | `extractProductId(href)`: `/item/(\d+)\.html`, else the first id of the `productIds` query (`/ssr/…?productIds=<id>[:<sku>]` promo links, 26 of 60 cards on 2026-12-05) | `CB_MTOP.resolveStoreId` → `data.result.SHOP_CARD_PC.sellerInfo.storeNum`; name `''` | None on search cards (§5). Product page (`/item/...` only): `CB_ITEM` button after the first `a[href*="/store/"]` (id `/store/(\d+)`, name = link text minus leading `販売者`) |
+| `ALIEXPRESS_ADAPTER` (`src/content-search.js`) | `aliexpress` | C (`CB_MTOP`) | `isAliExpressSearchPage`: path `/w` or `/w/...` | `a.search-card-item` (wrapper: `findWrapper` → `[class*="search-item-card-wrapper"]` → `.card-out-wrapper` → parent) | `extractProductId(href)`: `/item/(\d+)\.html`, else the first id of the `productIds` query (`/ssr/…?productIds=<id>[:<sku>]` promo links, 26 of 60 cards on 2026-12-05) | `CB_MTOP.resolveStore` → id `data.result.SHOP_CARD_PC.sellerInfo.storeNum`, name `data.result.SHOP_CARD_PC.storeName` (else id) | Yes, in-card, entity `ストア`. Product page (`/item/...` only): `CB_ITEM` button after the first `a[href*="/store/"]` (id `/store/(\d+)`, name = link text minus leading `販売者`) |
 | `RAKUTEN_ADAPTER` (`src/adapters/rakuten.js`) | `rakuten` | A | none (all `search.rakuten.co.jp` pages) | `.dui-card` (wrapper = card) | n/a | id = `data-shop-id`; name = `.content.merchant` text or id | Yes, in-card, entity `ショップ` |
 | `YAHOO_SHOPPING_ADAPTER` (`src/adapters/yahoo_shopping.js`) | `yahoo_shopping` | A | path `/search` | `div[class*="SearchResult_SearchResult__"] > div[class^="SearchResult_SearchResultItem__"]` | n/a | id = first segment of the first `a[href^="https://store.shopping.yahoo.co.jp/"]`; name = text of the link whose pathname is `/{id}/`, else id; ad cards without such a link → `null` | Yes, in-card, entity `ショップ` |
 | `YOUTUBE_ADAPTER` (`src/adapters/youtube.js`) | `youtube` | A + canonicalize | path `/` or `/results`, re-checked on `yt-navigate-finish` | `ytd-video-renderer, ytd-rich-item-renderer, ytm-shorts-lockup-view-model` (wrapper = card; Shorts: closest `ytd-rich-item-renderer` (Home) or `.ytGridShelfViewModelGridShelfItem` (search shelf)) | Shorts only: video id from `a[href^="/shorts/"]` | raw id = `@handle` from first `a[href*="/@"]`, else `UC…` from `a[href*="/channel/"]`; name = link text. Shorts: `@handle` (or `UC…`) and name from oEmbed `author_url` / `author_name`, `null` until resolved. Canonical id = UC (`canonicalize` / `findHandleAlias`) | Yes, **floating**, entity `チャンネル` |
@@ -178,11 +178,11 @@ DOM card (cardSelector)
        hit (string, or object with sourceName, or adapter without register) -> applyKnown
        miss / ID-only string for an adapter with register -> queue.enqueue (2 parallel, 300 ms)
   -> resolveSource(itemId)
-       AliExpress: CB_MTOP.resolveStoreId -> cache check -> fetchViaJsonp
+       AliExpress: CB_MTOP.resolveStore -> cache check (with sourceName) -> fetchViaJsonp
                      -> CustomEvent cb-mtop-request -> mtop-main-relay.js appends <script src=acs.aliexpress.com/...>
                      -> window[mtopjsonp<t>](data) -> CustomEvent cb-mtop-response
-                     -> TOKEN_EXPIRED/TOKEN_EMPTY: retry once -> extractStoreId
-                     -> setCachedSource('aliexpress', id, storeId)        (string value)
+                     -> TOKEN_EXPIRED/TOKEN_EMPTY: retry once -> extractStore
+                     -> setCachedSource('aliexpress', id, sourceId, sourceName)   ({sourceId, sourceName})
        Amazon / Yahoo Auctions: adapter.resolveSource (fetch same-origin HTML, regex)
                      -> engine setCachedSource(siteKey, id, sourceId, sourceName)   ({sourceId, sourceName})
        null  -> noSourceCount++ (card stays visible)
@@ -190,7 +190,7 @@ DOM card (cardSelector)
   -> sourceIdByItemId / sourceNameByItemId -> applyKnown(itemId)
   -> for every card of that item: isBlocked(sourceId) = !!blockedSources[sourceId]
        -> applyVisibility(wrapper, blocked, {mode: displayMode, storeName, onUnblock})
-       -> applyRegisterButton(...)  if resolver.register (Amazon, Yahoo Auctions)
+       -> applyRegisterButton(...)  if resolver.register (AliExpress, Amazon, Yahoo Auctions)
 ```
 
 ### 3-2. Pattern A (Rakuten, Yahoo! Shopping, YouTube)
@@ -241,7 +241,7 @@ All access goes through `CB_STORAGE` (`src/storage.js`). Writes are read-modify-
 | sync | `blockedKeywords` | `{ [siteKey]: string[] }` raw trimmed strings, de-duplicated on add | popup form (`addBlockedKeyword`), popup Remove and `CB_NAME` placeholder (`removeBlockedKeyword`) | `CB_NAME`, popup (one subscription per keyword-site option, re-renders the selected one), `onBlockedKeywordsChanged(siteKey)` |
 | sync | `displayMode` | `'placeholder'` (default) \| `'collapse'`; unknown values fall back to `'placeholder'` with `console.warn` (`normalizeDisplayMode`) | popup radios (`setDisplayMode`) | both engines and popup radios, `onDisplayModeChanged` |
 | sync | `sourceAliases` | `{ [siteKey]: { [rawId]: canonicalId } }`; today only `youtube: { '@handle': 'UC…' }` | `CB_SEARCH.resolveAliasOnDemand` (`setSourceAlias`) | `CB_SEARCH` (`getSourceAliases`, `onSourceAliasesChanged`). Not shown or cleared by the popup: it is block state, not a cache. `@handle` cards are matched to UC blocks only through it and scans never re-resolve, so clearing it would show blocked channels again |
-| local | `itemSourceCache` | `{ "siteKey:itemId": sourceId \| {sourceId, sourceName} }`. AliExpress writes strings; Amazon, Yahoo Auctions and YouTube Shorts (`youtube:{videoId}` → raw `@handle`/`UC…` id) write objects | `CB_MTOP.resolveStoreId`, `CB_SEARCH` async `resolveSource` wrapper, `youtube.js` Shorts resolver | `CB_SEARCH.handleAsyncCard`, `CB_MTOP.resolveStoreId`. Removed by popup "Clear cache" (`clearCache`) |
+| local | `itemSourceCache` | `{ "siteKey:itemId": sourceId \| {sourceId, sourceName} }`. AliExpress, Amazon, Yahoo Auctions and YouTube Shorts (`youtube:{videoId}` → raw `@handle`/`UC…` id) write objects; legacy ID-only string entries are upgraded on re-resolve | `CB_MTOP.resolveStore`, `CB_SEARCH` async `resolveSource` wrapper, `youtube.js` Shorts resolver | `CB_SEARCH.handleAsyncCard`, `CB_MTOP.resolveStore`. Removed by popup "Clear cache" (`clearCache`) |
 
 `itemSourceCache` has **no TTL**. It is capped at 5000 entries (`CACHE_LIMIT`); on overflow the oldest
 inserted keys are dropped (`setCachedSource`). Negative results (`null`, errors) are never cached.
@@ -320,11 +320,9 @@ parameters. There is no analytics or backend.
 The rule throughout: when the source cannot be established, the card stays visible and nothing is
 written (no partial or guessed block).
 
-## 5. Known gaps (2026-12-05 live check)
+## 5. Known gaps (2026-12-06 live check)
 
-| Gap | Where in code | Effect |
-|---|---|---|
-| AliExpress search cards have no in-page block button | `ALIEXPRESS_ADAPTER.resolver` has no `register`. Adding it alone is not enough: `CB_MTOP` caches the store id only (no name), and with `register` set the engine re-queues every name-less cached item (`handleAsyncCard`), so blocked cards would wait in the 300 ms resolve queue on every load, and blocks would be stored as `source:<id>`. Needs a store name from mtop (field not confirmed live: anti-bot wall) or an engine cache rule | Users block AliExpress stores only from the product page (`CB_ITEM`); search cards then hide by cached store id |
+None currently recorded. AliExpress search cards gained in-card store block buttons backed by `SHOP_CARD_PC.storeName` and `{sourceId, sourceName}` caching.
 
 ## 6. Verification
 

@@ -800,6 +800,7 @@ const CB_SEARCH = (() => {
     resolver: {
       type: 'async_resolve',
       getItemId: (card) => extractProductId(card.getAttribute ? card.getAttribute('href') : card.href),
+      register: { entityLabel: 'ストア' },
     },
   };
 
@@ -866,6 +867,13 @@ const CB_SEARCH = (() => {
         // AliExpressだけは既存のCB_MTOPが解決とキャッシュ保存を担当する。
         const mtop = (deps && deps.mtop) || CB_MTOP;
         resolveSource = async (itemId) => {
+          if (typeof mtop.resolveStore === 'function') {
+            const source = await mtop.resolveStore(itemId);
+            if (!source || !source.sourceId) {
+              throw new Error(`content-search: mtopがsourceIdを返しませんでした siteKey=${siteKey} itemId=${itemId}`);
+            }
+            return source;
+          }
           const sourceId = await mtop.resolveStoreId(itemId);
           if (!sourceId) {
             throw new Error(`content-search: mtopがsourceIdを返しませんでした siteKey=${siteKey} itemId=${itemId}`);

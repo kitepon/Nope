@@ -64,17 +64,40 @@ test('parseJsonpは想定外の形にthrowする', () => {
   assert.throws(() => mtop.parseJsonp('not-jsonp-shaped', 'cb123'), /JSONPの形が想定外/);
 });
 
-// 2026-08-10 bell実測で確定した実レスポンス構造（要点のみ抜粋）。
+// 2026-08-10 bell実測・2026-12-06 実Chrome実測で確定した実レスポンス構造（要点のみ抜粋）。
 const SUCCESS_RESPONSE = {
   ret: ['SUCCESS::调用成功'],
   data: {
     result: {
-      SHOP_CARD_PC: { sellerInfo: { storeNum: '1104977015', storeURL: '1104977016' } },
+      SHOP_CARD_PC: {
+        storeName: 'CUSU Official Store',
+        sellerInfo: { storeNum: '1104977015', storeURL: '1104977016' },
+      },
       GLOBAL_DATA: { globalData: { storeId: '1104977016', sellerId: '6003189887' } },
       DESC: { storeId: '1104977016' },
     },
   },
 };
+
+test('extractStoreはSHOP_CARD_PCからstoreNumとstoreNameを返す', () => {
+  const mtop = loadMtop();
+  assert.deepEqual({ ...mtop.extractStore(SUCCESS_RESPONSE) }, {
+    sourceId: '1104977015',
+    sourceName: 'CUSU Official Store',
+  });
+});
+
+test('extractStoreはstoreNameが欠けていればsourceIdへフォールバックする', () => {
+  const mtop = loadMtop();
+  const response = {
+    ret: ['SUCCESS::调用成功'],
+    data: { result: { SHOP_CARD_PC: { storeName: '  ', sellerInfo: { storeNum: 1104977015 } } } },
+  };
+  assert.deepEqual({ ...mtop.extractStore(response) }, {
+    sourceId: '1104977015',
+    sourceName: '1104977015',
+  });
+});
 
 test('extractStoreIdはSHOP_CARD_PC.sellerInfo.storeNumを返す（globalData.storeIdは罠なので使わない）', () => {
   const mtop = loadMtop();

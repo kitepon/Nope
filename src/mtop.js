@@ -55,20 +55,28 @@ const CB_MTOP = (() => {
     return JSON.parse(text.slice(prefix.length, -1));
   }
 
-  // 実測確定(2026-08-10 bell): ret に SUCCESS を含めば成功。storeId は
-  // data.result.SHOP_CARD_PC.sellerInfo.storeNum が正（DOM の a[href*="/store/"] と一致）。
+  // 実測確定(2026-08-10 bell, 2026-12-06 実Chrome): ret に SUCCESS を含めば成功。
+  // storeId は data.result.SHOP_CARD_PC.sellerInfo.storeNum が正（DOM の a[href*="/store/"] と一致）。
+  // storeName は data.result.SHOP_CARD_PC.storeName（不在時は sourceId へフォールバック）。
   // data.result.GLOBAL_DATA.globalData.storeId / sellerInfo.storeURL は別系統IDの罠のため使わない。
-  /** @param {any} response @returns {string} */
-  function extractStoreId(response) {
+  /** @param {any} response @returns {{sourceId: string, sourceName: string}} */
+  function extractStore(response) {
     const ret = Array.isArray(response && response.ret) ? response.ret : [];
     if (!ret.some((r) => typeof r === 'string' && r.startsWith('SUCCESS'))) {
       throw new Error(`mtop: 呼び出し失敗 ret=${JSON.stringify(ret)}`);
     }
-    const storeId = response && response.data && response.data.result
-      && response.data.result.SHOP_CARD_PC && response.data.result.SHOP_CARD_PC.sellerInfo
-      && response.data.result.SHOP_CARD_PC.sellerInfo.storeNum;
+    const shopCard = response && response.data && response.data.result
+      && response.data.result.SHOP_CARD_PC;
+    const storeId = shopCard && shopCard.sellerInfo && shopCard.sellerInfo.storeNum;
     if (!storeId) throw new Error('mtop: レスポンスに SHOP_CARD_PC.sellerInfo.storeNum がありません');
-    return String(storeId);
+    const sourceId = String(storeId);
+    const rawName = typeof shopCard.storeName === 'string' ? shopCard.storeName.trim() : '';
+    return { sourceId, sourceName: rawName || sourceId };
+  }
+
+  /** @param {any} response @returns {string} */
+  function extractStoreId(response) {
+    return extractStore(response).sourceId;
   }
 
   /** @param {any} response @returns {boolean} */
@@ -120,27 +128,36 @@ const CB_MTOP = (() => {
     });
   }
 
-  // productId → storeId 解決の公開API。cache を優先し、無ければ mtop を叩いて cache へ保存する。
+  // productId → {sourceId, sourceName} 解決の公開API。cache を優先し、無ければ mtop を叩いて保存する。
+  // 旧版の ID-only string cache は storeName が欠けているため1度だけ再解決して新形式へ更新する。
   // TOKEN_EXPIRED/TOKEN_EMPTY は cookie 再発行後に1回だけリトライ。失敗は静かにフォールバックせず throw する。
-  /** @param {string} productId @param {{useCache?: boolean}} [options] @returns {Promise<string>} */
-  async function resolveStoreId(productId, options) {
+  /** @param {string} productId @param {{useCache?: boolean}} [options] @returns {Promise<{sourceId: string, sourceName: string}>} */
+  async function resolveStore(productId, options) {
     const useCache = !options || options.useCache !== false;
     if (useCache) {
       const cached = await CB_STORAGE.getCachedSource('aliexpress', productId);
-      if (cached) return cached;
+      if (cached && typeof cached === 'object' && cached.sourceId && cached.sourceName) {
+        return cached;
+      }
     }
 
     let response = await fetchViaJsonp(productId);
     if (isTokenError(response)) {
       response = await fetchViaJsonp(productId);
     }
-    const storeId = extractStoreId(response);
-    if (useCache) await CB_STORAGE.setCachedSource('aliexpress', productId, storeId);
-    return storeId;
+    const store = extractStore(response);
+    if (useCache) await CB_STORAGE.setCachedSource('aliexpress', productId, store.sourceId, store.sourceName);
+    return store;
+  }
+
+  /** @param {string} productId @param {{useCache?: boolean}} [options] @returns {Promise<string>} */
+  async function resolveStoreId(productId, options) {
+    const store = await resolveStore(productId, options);
+    return store.sourceId;
   }
 
   return {
     readToken, buildData, buildUrl, parseJsonp,
-    extractStoreId, isTokenError, fetchViaJsonp, resolveStoreId,
+    extractStore, extractStoreId, isTokenError, fetchViaJsonp, resolveStore, resolveStoreId,
   };
 })();
