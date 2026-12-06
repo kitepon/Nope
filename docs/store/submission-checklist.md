@@ -18,7 +18,7 @@
 - [ ] `permissions` が `["storage"]` のみであること（増えていたら `docs/store/listing.md` の Permission justification を更新してから提出する）
 - [ ] `content_scripts[].matches` が `docs/store/listing.md` の v2.0.3 manifest 抜粋と一致すること（対象ドメインが増減していたら listing.md / privacy.md を更新してから提出する）
 - [ ] `docs/store/listing.md` のSingle purpose、説明文、permission、privacy、graphic assetsが最新の実装と食い違っていないか目視確認
-- [ ] v2.0.3で変わる入力を反映する: 英語・日本語の詳細説明（YouTube Shortsの行、通信先の補足）、YouTube・ヤフオク・Amazon.co.jpのPermission justification、`docs/store/privacy.md`（YouTube Shortsの表示時oEmbed通信とキャッシュ）
+- [ ] v2.0.3で変わる入力を反映する: 英語・日本語の詳細説明（YouTube Shortsの行、通信先の補足）、YouTube・AliExpress・ヤフオク・Amazon.co.jpのPermission justification、`docs/store/privacy.md`（YouTube Shortsの表示時oEmbed通信とキャッシュ）
 
 ## Store listing タブ入力
 

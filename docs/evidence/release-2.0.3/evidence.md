@@ -1,15 +1,15 @@
 # Nope 2.0.3 release package evidence
 
-- Date: 2026-12-05 22:48 JST
+- Date: 2026-12-06 13:10 JST (updated after merging PR #13: AliExpress search-card store block button)
 - Package: `dist/nope-v2.0.3.zip` (built with `node scripts/pack.mjs`; `dist/` is git-ignored)
-- Size: 254,328 bytes, 28 entries, `unzip -t`: no errors
-- SHA-256: `2582cbbd04337eb46bf061ee1d0368f0a109cbf4f2cde5475df6a998ee4b4e6f`
+- Size: 254,673 bytes, 28 entries, `unzip -t`: no errors
+- SHA-256: `4d5492bf590780d050b717dc7211244e9e2331de0989df1b6e1c28821d65c4a2`
 - Reproducible: a second `node scripts/pack.mjs` run produced the same SHA-256.
 - `manifest.json` inside the ZIP: `"version": "2.0.3"`
 
 ## Tests
 
-- `node --test test/*.test.mjs test/adapters/*.test.mjs` (the CI command): **286 tests, 286 pass, 0 fail**.
+- `node --test test/*.test.mjs test/adapters/*.test.mjs` (the CI command): **289 tests, 289 pass, 0 fail**.
   - Locally on Node 26.14 the combined run printed a summary of only 76 tests (all pass); running each of the 20 files separately gives 286/286 pass. The CI "Verify" job (Node 22) runs the combined command and is the reference count.
 
 ## Package smoke
@@ -34,8 +34,12 @@ Display mode: placeholder.
 Cleanup: every blocked source and keyword was removed with the popup "削除" buttons; `blockedSources` and `blockedKeywords`
 were empty at the end. The browser profile and the unpacked directory under `/tmp` were deleted.
 
+## Real-browser check for AliExpress mtop (2026-12-06 JST)
+
+- Checked on the Owner's real Mac Chrome (`ja.aliexpress.com`, Nope 2.0.2 enabled): `mtop.aliexpress.pdp.pc.query` returned `ret: ["SUCCESS::调用成功"]` both on product pages and from Nope's own `cb-mtop-request` JSONP call on search pages (regular `/item/` and `/ssr/...?productIds=` products alike). Confirmed `data.result.SHOP_CARD_PC.sellerInfo.storeNum` matches DOM `/store/<id>` and `data.result.SHOP_CARD_PC.storeName` holds the displayed store name.
+
 ## Not verifiable here
 
-- AliExpress store lookup, AliExpress search-card hiding and the AliExpress product-page button: the AliExpress anti-bot wall rejects automated browsers (same as the 2026-12-05 survey). A check in a normal Chrome session is pending with the Owner.
+- AliExpress in-card button visual click smoke inside headless Playwright (anti-bot wall still rejects automated browsers; verified by unit tests + real Chrome mtop check above, and included in post-publish live smoke).
 - Logged-in behaviour on every site.
 - The Chrome Web Store dashboard view of the package (upload is the Owner's step; see `docs/store/submission-checklist.md`).
