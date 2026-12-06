@@ -453,12 +453,14 @@ test('scanはキャッシュ命中カードを即ブロック判定して非表�
   const link = makeFakeLink('https://ja.aliexpress.com/item/111.html', wrapper);
   const storage = {
     getBlockedSources: async () => ({ 999: { name: 'Blocked Store', addedAt: 0 } }),
-    getCachedSource: async (_siteKey, productId) => (productId === '111' ? '999' : null),
+    getCachedSource: async (_siteKey, productId) => (
+      productId === '111' ? { sourceId: '999', sourceName: 'Blocked Store' } : null
+    ),
     onBlockedSourcesChanged: () => {},
     getDisplayMode: async () => 'collapse',
     onDisplayModeChanged: () => {},
   };
-  const doc = { querySelectorAll: () => [link], body: {} };
+  const doc = Object.assign({ querySelectorAll: () => [link], body: {} }, makeFakeDocument());
   const controller = search.init({ document: doc, storage, mtop: { resolveStoreId: async () => { throw new Error('呼ばれないはず'); } } });
   await controller.start();
   await new Promise((r) => setImmediate(r));
@@ -537,12 +539,12 @@ test('scanは未ブロックstoreのカードを表示のままにする', async
   const link = makeFakeLink('https://ja.aliexpress.com/item/222.html', wrapper);
   const storage = {
     getBlockedSources: async () => ({}),
-    getCachedSource: async () => '888',
+    getCachedSource: async () => ({ sourceId: '888', sourceName: 'Safe Store' }),
     onBlockedSourcesChanged: () => {},
     getDisplayMode: async () => 'collapse',
     onDisplayModeChanged: () => {},
   };
-  const doc = { querySelectorAll: () => [link], body: {} };
+  const doc = Object.assign({ querySelectorAll: () => [link], body: {} }, makeFakeDocument());
   const controller = search.init({ document: doc, storage, mtop: { resolveStoreId: async () => { throw new Error('呼ばれないはず'); } } });
   await controller.start();
   await new Promise((r) => setImmediate(r));
@@ -576,12 +578,12 @@ test('blockedSourcesの変更で既知カードへ即時再適用する', async 
   let changeListener = null;
   const storage = {
     getBlockedSources: async () => ({}),
-    getCachedSource: async () => '555',
+    getCachedSource: async () => ({ sourceId: '555', sourceName: 'X' }),
     onBlockedSourcesChanged: (_siteKey, fn) => { changeListener = fn; },
     getDisplayMode: async () => 'collapse',
     onDisplayModeChanged: () => {},
   };
-  const doc = { querySelectorAll: () => [link], body: {} };
+  const doc = Object.assign({ querySelectorAll: () => [link], body: {} }, makeFakeDocument());
   const controller = search.init({ document: doc, storage, mtop: { resolveStoreId: async () => { throw new Error('呼ばれないはず'); } } });
   await controller.start();
   await new Promise((r) => setImmediate(r));
@@ -601,13 +603,13 @@ test('displayModeの変更で既知カードへ即時再適用する（collapse�
   let modeListener = null;
   const storage = {
     getBlockedSources: async () => ({ 555: { name: 'X', addedAt: 0 } }),
-    getCachedSource: async () => '555',
+    getCachedSource: async () => ({ sourceId: '555', sourceName: 'X' }),
     onBlockedSourcesChanged: () => {},
     getDisplayMode: async () => 'collapse',
     onDisplayModeChanged: (fn) => { modeListener = fn; },
     removeBlockedSource: async () => {},
   };
-  const doc = { querySelectorAll: () => [link], body: {} };
+  const doc = Object.assign({ querySelectorAll: () => [link], body: {} }, makeFakeDocument());
   const controller = search.init({ document: doc, storage, mtop: { resolveStoreId: async () => { throw new Error('呼ばれないはず'); } } });
   await controller.start();
   await new Promise((r) => setImmediate(r));
@@ -1009,4 +1011,45 @@ test('async_resolve登録UIは発信元不在nullのAmazon直販カードへボ�
     wrapper.children.some((child) => child.className === 'cb-search-register-button'),
     false,
   );
+});
+
+test('AliExpress検索カードはmtop.resolveStoreで店名付き解決しブロックボタンで登録できる', async () => {
+  const search = loadContentSearch();
+  const wrapper = makeFakeWrapper();
+  const link = makeFakeLink('https://ja.aliexpress.com/item/1005008518479099.html', wrapper);
+  const blocked = {};
+  const added = [];
+  const storage = {
+    getBlockedSources: async () => ({ ...blocked }),
+    getCachedSource: async () => null,
+    onBlockedSourcesChanged: () => {},
+    getDisplayMode: async () => 'collapse',
+    onDisplayModeChanged: () => {},
+    addBlockedSource: async (siteKey, sourceId, sourceName) => {
+      added.push([siteKey, sourceId, sourceName]);
+      blocked[sourceId] = { name: sourceName, addedAt: 0 };
+      return { ...blocked };
+    },
+    removeBlockedSource: async () => ({}),
+  };
+  const mtop = {
+    resolveStore: async (productId) => (
+      productId === '1005008518479099'
+        ? { sourceId: '1103472625', sourceName: 'CUSU Official Store' }
+        : null
+    ),
+  };
+  const doc = Object.assign({ querySelectorAll: () => [link], body: {} }, makeFakeDocument());
+
+  await search.init({ document: doc, storage, mtop }).start();
+  await flushQueue();
+
+  const button = wrapper.children.find((child) => child.className === 'cb-search-register-button');
+  assert.ok(button);
+  assert.match(button.textContent, /このストアをブロック/);
+  assert.match(button.title, /CUSU Official Store/);
+
+  await button.listeners.click({ preventDefault: () => {}, stopPropagation: () => {} });
+  assert.deepEqual(added, [['aliexpress', '1103472625', 'CUSU Official Store']]);
+  assert.equal(wrapper.style.display, 'none');
 });
