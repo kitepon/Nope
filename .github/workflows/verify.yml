@@ -11,10 +11,48 @@ permissions:
 jobs:
   test-and-package:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if code changed
+        id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)
+          # Docs/assets-only PRs skip install and tests (no ^docs/ exclusion: it hides contract files)
+          if echo "$CHANGED" | grep -qvE '\.(md|txt|png|jpe?g|gif|svg|webp)$|^LICENSE$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs/assets-only change; skipping tests and package."
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.diff.outputs.code == 'true'
         with:
           node-version: 22
-      - run: node --test test/*.test.mjs test/adapters/*.test.mjs
-      - run: node scripts/pack.mjs
+
+      - name: Run affected tests via testgate (PR)
+        if: github.event_name == 'pull_request' && steps.diff.outputs.code == 'true'
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v0.3.37 https://github.com/kitepon/testgate.git "${{ runner.temp }}/testgate"
+          node "${{ runner.temp }}/testgate/bin/testgate.mjs" run \
+            --base "origin/${{ github.base_ref }}" \
+            -- node --test 'test/*.test.mjs' 'test/adapters/*.test.mjs'
+          tail -n 1 "${XDG_STATE_HOME:-$HOME/.local/state}/testgate/log.jsonl" || true
+
+      - name: Run full tests (push to main)
+        if: github.event_name != 'pull_request'
+        run: node --test test/*.test.mjs test/adapters/*.test.mjs
+
+      - name: Package
+        if: steps.diff.outputs.code == 'true'
+        run: node scripts/pack.mjs
