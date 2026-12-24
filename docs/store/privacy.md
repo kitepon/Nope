@@ -27,7 +27,7 @@ Network requests for source resolution go only to the site you are already viewi
 - On YouTube, the channel page (`www.youtube.com/@{handle}` or `www.youtube.com/channel/{channelId}`) is requested only when you block or unblock a channel, to match the two ID forms.
 - Results are cached on this device only, in `chrome.storage.local` (`itemSourceCache`, up to 5000 entries, oldest removed first): the store ID for AliExpress, and the source ID and display name for Yahoo Auctions, Amazon.co.jp, and YouTube Shorts. The YouTube handle-to-channel-ID mapping is stored in `chrome.storage.sync` (`sourceAliases`). Failed lookups are not cached. "Clear cache" in the popup removes `itemSourceCache`.
 
-The UI language follows the browser (`ja*` → Japanese, otherwise English). That choice does not change what data is processed.
+The UI language follows the browser (43 left-to-right languages, English otherwise). That choice does not change what data is processed.
 
 ---
 

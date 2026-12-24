@@ -8,13 +8,13 @@
 
 Nope is a Chrome extension that hides sources and words you do not want to see, on the supported search and list pages. You choose those sources or keywords yourself, instead of leaving the page layout to the site.
 
-The UI follows the browser language: Japanese for `ja*`, English otherwise (`docs/adr/0001-ui-locale.md`).
+The UI follows the browser language: 43 left-to-right languages, English otherwise (`docs/adr/0001-ui-locale.md`).
 
 ## Current distribution
 
-**This repository and this README are the v2.0.3 package.** The UI is English by default (Japanese for `ja*`). The live Chrome Web Store is **v2.0.2** in Japanese and English, and keeps showing v2.0.2 until v2.0.3 is submitted and passes the store review. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf).
+**This repository and this README are the v2.1.0 package.** The UI is available in 43 languages (English by default). The live Chrome Web Store is **v2.0.3** in Japanese and English until v2.1.0 passes the store review. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf).
 
-New in v2.0.3 (not in the store until that review passes): YouTube Shorts on search and Home can be blocked by channel, Yahoo Auctions search works with the current page layout and has an in-card seller block button, AliExpress promotion cards are recognized, Amazon reads the seller of the offer shown on the product page, and the popup follows changes made on other pages.
+New in v2.1.0 (not in the store until that review passes): the popup, the on-page buttons and notices, and the store listing are available in 43 languages.
 
 Developers who want to inspect the source should use **Develop and test** below. Load unpacked is a developer check, not the install path for people using the product.
 
@@ -82,13 +82,13 @@ Store-listing copy is in [docs/store](docs/store/). Per-site adapters are in [sr
 
 ## 5秒でわかる
 
-Nopeは、見たくない発信元や言葉を、対応する検索結果・一覧から隠すChrome拡張です。UIはブラウザ言語に従います（`ja*`は日本語、それ以外は英語）。Webサービス側に委ねていた表示を、発信元またはキーワード単位で自分で選び直せます。
+Nopeは、見たくない発信元や言葉を、対応する検索結果・一覧から隠すChrome拡張です。UIはブラウザ言語に従います（左から右に書く43言語、それ以外は英語）。Webサービス側に委ねていた表示を、発信元またはキーワード単位で自分で選び直せます。
 
 ## 現在の配布状態
 
-**このリポジトリとこのREADMEはv2.0.3のpackageです。** UIは英語default（`ja*`は日本語）。ライブのChrome Web Storeは、日本語listingと英語listingとも**v2.0.2**です。v2.0.3を提出して審査を通るまで、ストアはv2.0.2のままです。現在の公開版は [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf) から導入してください。
+**このリポジトリとこのREADMEはv2.1.0のpackageです。** UIは43言語（既定は英語）。ライブのChrome Web Storeは**v2.0.3**（日本語listingと英語listing）で、v2.1.0が審査を通るまでそのままです。現在の公開版は [Chrome Web Store](https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf) から導入してください。
 
-v2.0.3の変更点（審査を通るまでストア版には入っていません）: YouTubeの検索結果とホームのShortsをチャンネル単位でブロックできます。ヤフオクの検索結果が現在のページ構成で動き、カード内に出品者のブロックボタンが出ます。AliExpressのプロモーションカードも認識します。Amazonは商品ページに表示中のオファーの販売者を読みます。popupは他のページでの変更に追従します。
+v2.1.0の変更点（審査を通るまでストア版には入っていません）: popup、ページ上のボタンと通知、ストア掲載文が43言語になります。
 
 開発者がsourceから確認する場合は、下の「開発・テスト」を使ってください。Load unpackedは開発者向けの確認手順であり、一般利用者向けの導入手順ではありません。
 

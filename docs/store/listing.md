@@ -1,8 +1,8 @@
 # Chrome Web Store listing copy
 
-Source text for the Chrome Web Store developer dashboard **Store listing** and **Privacy practices** tabs. Live public package is **v2.0.2** (English default UI; Japanese for `ja*`; Japanese and English listings). This document is the source text for the **v2.0.3** package in this repository; the live listing keeps v2.0.2 until v2.0.3 is submitted and passes review. 一般公開済み（https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf）。Dashboard save / resubmit is a separate gate. Updating this document does not resubmit the live store. This agent does not scrape or change the live store.
+Source text for the Chrome Web Store developer dashboard **Store listing** and **Privacy practices** tabs. Live public package is **v2.0.3** (English default UI; Japanese for `ja*`; Japanese and English listings). This document is the source text for the **v2.1.0** package in this repository (UI in 43 languages); the live listing keeps v2.0.3 until v2.1.0 passes review. 一般公開済み（https://chromewebstore.google.com/detail/bodffbgmcokkhlibiehhelefknmbiaaf）。Dashboard save / resubmit is a separate gate. Updating this document does not resubmit the live store. This agent does not scrape or change the live store.
 
-Default listing locale is **English**. Keep **Japanese** as an additional locale. Do not apply a store-highlight treatment, and do not add a marquee or wide promotional image.
+Default listing locale is **English**. Fill every other locale of the package from `docs/store/cws-descriptions.json`. Do not apply a store-highlight treatment, and do not add a marquee or wide promotional image.
 
 Fact sources: `manifest.json`, `src/storage.js`, `src/mtop.js`, `src/mtop-main-relay.js`, `src/content-item.js`, `src/adapters/*.js`, `popup/popup.html`, `docs/architecture.md`, `docs/adr/0001-ui-locale.md`, `docs/evidence/store-v2.0.1/`, and Chrome Web Store listing rules (checked 2026-08-15; locale contract added 2026-08-24 JST).
 
@@ -49,7 +49,7 @@ The implementation spans several pages and the popup. Each piece is only a means
 
 ## Permission justification（権限の正当化）
 
-Chrome Web Store の権限一覧には `manifest.json` の `permissions` と `content_scripts.matches` の両方がホストアクセスとして表示される。実際の `manifest.json`（v2.0.3時点）は次の通り:
+Chrome Web Store の権限一覧には `manifest.json` の `permissions` と `content_scripts.matches` の両方がホストアクセスとして表示される。実際の `manifest.json`（v2.1.0時点）は次の通り:
 
 ```json
 "default_locale": "en",
@@ -154,63 +154,21 @@ Amazon.co.jp の検索結果ページ（`/s`）のみで実際に動作する。
 
 > Hide sources and keywords you choose on supported search and list pages. Seven service groups, eight surfaces.
 
-### Detailed description — English
+### Detailed descriptions (all store locales)
 
-> A Chrome extension that hides content from sources and keywords you choose, on the pages you are viewing.
->
-> What it does
-> - Block shops, channels, and publishers on the supported search and list pages
-> - Add a source from the on-page block control
-> - On Yahoo News and Yahoo! JAPAN, also block articles that contain a keyword you add
-> - Review and remove blocked sources and keywords in the toolbar popup
-> - Show blocked cards as a placeholder, or hide them and collapse the list
-> - On YouTube search and Home, Shorts are blocked by channel too
->
-> Data
-> - Page URLs, titles, and source identifiers are processed in the browser to decide what to hide
-> - On AliExpress, a site-issued token is used only to sign product-to-store lookups
-> - The extension does not send user data to developer servers or unrelated third parties
-> - The block list and settings are stored with chrome.storage
-> - Source-resolution requests go only to the site you are already viewing (for YouTube Shorts, YouTube's own oEmbed endpoint)
->
-> Coverage
-> Seven service groups and eight surfaces. Surfaces, limits, and current behavior are on the product page and in the public source.
+`docs/store/cws-descriptions.json` holds the text to paste, one entry per dashboard locale (41 entries, including `en` and `ja`; Chrome Web Store has no `nb` listing locale). Name and short summary come from each `_locales/<dir>/messages.json`.
 
 ### 短い説明 — 日本語（132文字以内）
 
 > 指定した発信元やキーワードのコンテンツを閲覧中のWebページから非表示にします。7サービス群・8対応面に対応。
-
-### 詳細説明 — 日本語（実入力）
-
-> 閲覧中のWebページから、指定した発信元やキーワードのコンテンツを非表示にするChrome拡張機能です。
->
-> 【できること】
-> - 対応サイトの検索結果や一覧ページで、指定したショップ・チャンネル・出版社のコンテンツを自動的にブロック
-> - ページ上の「ブロック」ボタンから発信元を登録
-> - Yahoo!ニュース／Yahoo! JAPANでは、指定キーワードを含む記事もブロック
-> - 拡張アイコンのポップアップから、ブロック中の発信元やキーワードを確認・削除
-> - ブロック済みコンテンツは、プレースホルダー表示または完全に非表示にして詰める表示から選択
-> - YouTubeの検索結果とホームでは、Shortsもチャンネル単位でブロック
->
-> 【データの扱い】
-> - ブロック判定のため、対応ページのURL・タイトル・発信元をブラウザ内で処理します
-> - AliExpressでは、同サイト発行トークンを商品識別用の署名生成にのみ利用します
-> - 開発者や無関係な第三者が運営するサーバーへユーザーデータを送信しません
-> - ブロックリストと設定はchrome.storageを利用して保存します
-> - 発信元の解決に必要な通信は、閲覧対象サイト自身のドメインに対してのみ行います（YouTubeのShortsはYouTube自身のoEmbed）
->
-> 【対応範囲】
-> 7サービス群・8対応面。対応面、制約、現在の動作状況は製品ページと公開sourceで確認できます。
-
-**誇大表現・煽り文言の排除について**: 拡張内部の UI（トースト通知等、`src/content-item.js`）には煽情的な文言はない（「〇〇をブロックしました」「〇〇のブロックを解除しました」という淡々とした通知のみ）。
 
 ---
 
 ## Category / Language（カテゴリ・言語）
 
 - **Category**: Tools（ショッピング・動画・ニュースを横断する汎用コンテンツフィルターであり、特定の買い物体験だけを主機能としないため。Chrome Web Store の現行カテゴリ定義では「他カテゴリに収まらないツール」に該当）
-- **Language (default listing)**: English (`en`). Manifest `default_locale` is `en`. The UI follows the browser language (`ja*` → Japanese, otherwise English). See `docs/adr/0001-ui-locale.md`.
-- **Additional listing locale**: Japanese (`ja`). Keep the Japanese name, descriptions, and screenshots.
+- **Language (default listing)**: English (`en`). Manifest `default_locale` is `en`. The UI follows the browser language (43 left-to-right languages, English otherwise). See `docs/adr/0001-ui-locale.md`.
+- **Additional listing locales**: every other `_locales` locale the dashboard offers. Screenshots and promo tiles stay the Japanese and English sets; other locales inherit English.
 - Do not apply a store-highlight treatment. Do not upload a marquee or wide promotional image.
 - **Pricing**: 料金なし（アプリ内購入なし）
 - **Visibility**: 公開
@@ -254,4 +212,4 @@ English caption overlays use the same 2026-08-15 raw captures. In-page host UI m
 - **Small promo tile（440×280）, English listing**: `assets/store/en/small-promo-440x280.png`
 - **Marquee**: Do not create. Optional, and not a required field before publish. Do not add a wide promotional image.
 
-v2.0.2のlistingはChrome Web Storeで一般公開済み（日本語listingと英語listing）。v2.0.3では上の説明文（Shortsの行と通信先の補足）と、YouTube・ヤフオク・Amazon.co.jpのPermission justificationが変わる。Dashboard保存、審査取消、再申請、publishはこのlisting契約の更新だけでは実施しない。
+v2.0.3のlistingはChrome Web Storeで一般公開済み（日本語listingと英語listing）。v2.1.0では詳細説明を全locale分へ差し替える。Dashboard保存、審査取消、再申請、publishはこのlisting契約の更新だけでは実施しない。

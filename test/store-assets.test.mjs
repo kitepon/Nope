@@ -93,7 +93,7 @@ test('listing references only the current five screenshots and current Store ass
   }
 });
 
-test('listing, privacy, and submission checklist share the v2.0.3 data boundary', async () => {
+test('listing, privacy, and submission checklist share the v2.1.0 data boundary', async () => {
   const [manifestText, listing, privacy, checklist] = await Promise.all([
     readFile('manifest.json', 'utf8'),
     readFile('docs/store/listing.md', 'utf8'),
@@ -102,16 +102,16 @@ test('listing, privacy, and submission checklist share the v2.0.3 data boundary'
   ]);
   const manifest = JSON.parse(manifestText);
 
-  assert.equal(manifest.version, '2.0.3');
-  assert.match(listing, /v2\.0\.3時点/);
-  assert.match(listing, /Live public package is \*\*v2\.0\.2\*\*/);
+  assert.equal(manifest.version, '2.1.0');
+  assert.match(listing, /v2\.1\.0時点/);
+  assert.match(listing, /Live public package is \*\*v2\.0\.3\*\*/);
   assert.doesNotMatch(listing, /Next ship is \*\*v2\.0\.2\*\*/);
   assert.doesNotMatch(listing, /Live listing is still v2\.0\.1/);
   assert.doesNotMatch(checklist, /次の提出版はv2\.0\.2/);
   assert.doesNotMatch(checklist, /ライブCWSのv2\.0\.1は一般公開済み/);
-  assert.match(checklist, /現行公開packageはv2\.0\.2/);
-  assert.match(checklist, /nope-v2\.0\.3\.zip/);
-  assert.match(checklist, /配布packageはversion `2\.0\.3`/);
+  assert.match(checklist, /現行公開packageはv2\.0\.3/);
+  assert.match(checklist, /nope-v2\.1\.0\.zip/);
+  assert.match(checklist, /配布packageはversion `2\.1\.0`/);
   for (const doc of [listing, privacy]) assert.match(doc, /youtube\.com\/oembed/);
   assert.deepEqual(manifest.permissions, ['storage']);
   for (const entry of manifest.content_scripts) {
@@ -140,4 +140,11 @@ test('listing, privacy, and submission checklist share the v2.0.3 data boundary'
   assert.match(checklist, /English \(en\) as the default listing locale/);
   assert.doesNotMatch(checklist, /Data usage 各項目: すべて「該当なし」/);
   assert.doesNotMatch(listing, /【対応サイト】/);
+});
+
+test('every packaged locale except nb has a store description within the store limit', async () => {
+  const kit = JSON.parse(await readFile('docs/store/cws-descriptions.json', 'utf8'));
+  const locales = (await readdir('_locales')).filter((name) => name !== 'nb');
+  assert.deepEqual(Object.keys(kit).sort(), locales.sort());
+  for (const [locale, text] of Object.entries(kit)) assert.ok(text.length > 0 && text.length <= 16000, locale);
 });
