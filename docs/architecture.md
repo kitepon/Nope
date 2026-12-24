@@ -33,7 +33,7 @@ permission (`storage`). Every runtime file is a plain script that publishes one 
 
 Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blocked.png` and
 `assets/mascot-blocked-hover.png` to the eight host patterns above (used by the placeholder via
-`chrome.runtime.getURL`). the 41 `_locales/*/messages.json` hold only `extName`, `extDescription`,
+`chrome.runtime.getURL`). the 42 `_locales/*/messages.json` hold only `extName`, `extDescription`,
 `extTitle` for Chrome and the Web Store; all in-page and popup strings come from `CB_I18N` (`src/i18n.js`).
 
 ### 1-2. File to role

@@ -34,6 +34,7 @@ const CB_ITEM = (() => {
   function showToast(message) {
     const toast = document.createElement('div');
     toast.className = 'cb-toast';
+    CB_I18N.mark(toast);
     toast.textContent = message;
     Object.assign(toast.style, {
       position: 'fixed', bottom: '24px', left: '50%', transform: 'translateX(-50%)',
@@ -48,6 +49,7 @@ const CB_ITEM = (() => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = BUTTON_CLASS;
+    CB_I18N.mark(button);
     Object.assign(button.style, {
       marginLeft: '8px', cursor: 'pointer', border: '1px solid #e53935',
       background: '#fff', color: '#e53935', borderRadius: '4px', padding: '4px 8px', fontSize: '12px',

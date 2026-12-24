@@ -103,6 +103,7 @@ const CB_NAME = (() => {
     const reasonValue = reason && typeof reason === 'object' ? reason.value : reason;
     const el = document.createElement('div');
     el.className = PLACEHOLDER_CLASS;
+    CB_I18N.mark(el);
     Object.assign(el.style, {
       width: '100%', height: '100%', minHeight: '48px', display: 'flex', flexDirection: 'row',
       gap: '12px', alignItems: 'center', justifyContent: 'center', padding: '8px', textAlign: 'left',
@@ -130,9 +131,9 @@ const CB_NAME = (() => {
     el.appendChild(content);
 
     const label = document.createElement('p');
-    label.textContent = 'BLOCKED';
+    label.textContent = CB_I18N.t('headingBlocked');
     Object.assign(label.style, {
-      fontSize: '10px', letterSpacing: '0.14em', color: COLOR_ORANGE_DEEP,
+      fontSize: '10px', letterSpacing: CB_I18N.localeTag() === 'en' ? '0.14em' : 'normal', color: COLOR_ORANGE_DEEP,
       margin: '0', fontWeight: 'bold',
     });
     content.appendChild(label);
@@ -151,7 +152,8 @@ const CB_NAME = (() => {
     unblockBtn.textContent = reasonType === 'keyword' ? CB_I18N.t('unblockKeyword') : CB_I18N.t('unblockSource');
     Object.assign(unblockBtn.style, {
       marginTop: '4px', border: `1px solid ${COLOR_ORANGE}`, color: COLOR_ORANGE_DEEP,
-      backgroundColor: 'transparent', borderRadius: '4px', padding: '4px 10px', cursor: 'pointer',
+      backgroundColor: 'transparent', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer',
+      fontSize: '12px', lineHeight: '1.25',
     });
     unblockBtn.addEventListener('click', async (event) => {
       if (event) {
@@ -245,6 +247,7 @@ const CB_NAME = (() => {
     function showToast(message) {
       const toast = doc.createElement('div');
       toast.className = TOAST_CLASS;
+      CB_I18N.mark(toast);
       toast.textContent = message;
       Object.assign(toast.style, {
         position: 'fixed', bottom: '24px', left: '50%', transform: 'translateX(-50%)',
@@ -262,10 +265,11 @@ const CB_NAME = (() => {
       button = doc.createElement('button');
       button.type = 'button';
       button.className = SOURCE_BUTTON_CLASS;
+      CB_I18N.mark(button);
       button.title = CB_I18N.t('toggleBlock', sourceName);
       button.setAttribute('aria-label', CB_I18N.t('toggleBlock', sourceName));
       Object.assign(button.style, {
-        position: 'absolute', top: '6px', right: '6px', zIndex: '2147483646',
+        position: 'absolute', top: '6px', right: '6px', maxWidth: 'calc(100% - 12px)', lineHeight: '1.35', zIndex: '2147483646',
         cursor: 'pointer', border: `1px solid ${COLOR_ORANGE}`, background: COLOR_WHITE,
         color: COLOR_ORANGE_DEEP, borderRadius: '4px', padding: '4px 8px', fontSize: '12px',
         opacity: '0', pointerEvents: 'none', transition: 'opacity 120ms ease',

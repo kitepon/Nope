@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Nope — Rejtsd el, amit nem akarsz látni"
+  },
+  "extDescription": {
+    "message": "Elrejti a kiválasztott források és kulcsszavak tartalmait a támogatott keresési és listaoldalakon."
+  },
+  "extTitle": {
+    "message": "Nope"
+  }
+}
