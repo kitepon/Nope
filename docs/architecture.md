@@ -33,7 +33,7 @@ permission (`storage`). Every runtime file is a plain script that publishes one 
 
 Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blocked.png` and
 `assets/mascot-blocked-hover.png` to the eight host patterns above (used by the placeholder via
-`chrome.runtime.getURL`). `_locales/{en,ja}/messages.json` hold only `extName`, `extDescription`,
+`chrome.runtime.getURL`). the 42 `_locales/*/messages.json` hold only `extName`, `extDescription`,
 `extTitle` for Chrome and the Web Store; all in-page and popup strings come from `CB_I18N` (`src/i18n.js`).
 
 ### 1-2. File to role
@@ -41,7 +41,7 @@ Other manifest facts: `web_accessible_resources` exposes only `assets/mascot-blo
 | File | Global | Role |
 |---|---|---|
 | `src/storage.js` | `CB_STORAGE` | Only reader/writer of `chrome.storage.sync` and `chrome.storage.local`; change subscriptions |
-| `src/i18n.js` | `CB_I18N` | en/ja message catalog, locale selection (`chrome.i18n.getUILanguage()` → `navigator.language` → `en`), `t()`, `entity()`, `applyDocument()` |
+| `src/i18n.js` | `CB_I18N` | 43-locale message catalog, locale selection (`chrome.i18n.getUILanguage()` → `navigator.language` → `en`), `t()`, `entity()`, `applyDocument()` |
 | `src/content-search.js` | `CB_SEARCH` | Engine for pattern A (`dom_id`) and pattern C (`async_resolve`) adapters; also defines the built-in `ALIEXPRESS_ADAPTER` |
 | `src/content-name.js` | `CB_NAME` | Engine for pattern B (`dom_name`) adapters: name-only source block + keyword block |
 | `src/keyword-filter.js` | `CB_KEYWORD_FILTER` | `normalize` (NFKC + lower case) and `matchesAny` (substring, OR) |
@@ -300,7 +300,7 @@ parameters. There is no analytics or backend.
 | Per-page card state (`directCardInfo`, `asyncCardsByItemId`, `sourceIdByItemId`, button maps) | `CB_SEARCH.init` closure | Lost on reload; per content-script instance |
 | Floating button (`floatingButton`, `floatingHoverCard`, …) | `src/content-search.js` module scope | One per page; only YouTube creates it |
 | Placeholder original-style backup | `originalChildStateByWrapper` WeakMap in each engine | Restored by `removePlaceholder` |
-| Locale | `CB_I18N` (`currentLocale`) | Chosen at load from the browser UI language |
+| Locale | `CB_I18N` (`currentLocale`) | Chosen at load from the browser UI language by the table in [adr/0001-ui-locale.md](adr/0001-ui-locale.md); one of 43 ids, fallback `en`. Not persisted; re-chosen on every page / popup load |
 | mtop event names | `src/mtop.js` constants (duplicated in `mtop-main-relay.js`) | `cb-mtop-request` / `cb-mtop-response`, detail is a JSON string |
 
 ### 4-2. Failure behaviour

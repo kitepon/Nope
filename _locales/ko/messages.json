@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Nope — 보기 싫은 건 안 보여줘요"
+  },
+  "extDescription": {
+    "message": "지원되는 검색 결과와 목록 페이지에서 직접 지정한 출처와 키워드의 콘텐츠를 숨깁니다."
+  },
+  "extTitle": {
+    "message": "Nope"
+  }
+}

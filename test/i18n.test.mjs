@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -14,17 +14,26 @@ function loadWith(globals) {
   return vm.runInContext('CB_I18N', context);
 }
 
-test('selectLocale maps ja* to Japanese and everything else to English', () => {
+test('selectLocale follows the ADR 0001 table', () => {
   const i18n = loadWith({});
-  assert.equal(i18n.selectLocale('ja'), 'ja');
-  assert.equal(i18n.selectLocale('ja-JP'), 'ja');
-  assert.equal(i18n.selectLocale('ja_JP'), 'ja');
-  assert.equal(i18n.selectLocale('ja-JP-mac'), 'ja');
-  assert.equal(i18n.selectLocale('en'), 'en');
-  assert.equal(i18n.selectLocale('en-US'), 'en');
-  assert.equal(i18n.selectLocale('fr'), 'en');
-  assert.equal(i18n.selectLocale('zh-CN'), 'en');
-  assert.equal(i18n.selectLocale(''), 'en');
+  const cases = {
+    ja: ['ja', 'ja-JP', 'ja_JP', 'ja-JP-mac', 'ja_JP.UTF-8'],
+    en: ['en', 'en-US', '', 'xx', 'fil', 'ar', 'he-IL', 'pa-Arab-PK', 'ms-Arab'],
+    'zh-Hans': ['zh', 'zh-CN', 'zh-SG', 'zh-Hans-HK'],
+    'zh-Hant': ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'zh-Hant-CN'],
+    es: ['es', 'es-ES', 'es-Latn-ES', 'es-u-hc-h23'],
+    'es-419': ['es-419', 'es-MX', 'es-US'],
+    fr: ['fr', 'fr-FR'],
+    'fr-CA': ['fr-CA', 'fr-Latn-CA'],
+    'pt-BR': ['pt', 'pt-BR', 'pt-Latn-BR', 'pt-u-hc-h23'],
+    'pt-PT': ['pt-PT', 'pt-AO'],
+    nb: ['nb', 'no', 'nn-NO'],
+    id: ['id', 'in-ID'],
+    de: ['de-CH'],
+  };
+  for (const [expected, tags] of Object.entries(cases)) {
+    for (const tag of tags) assert.equal(i18n.selectLocale(tag), expected, tag);
+  }
   assert.equal(i18n.selectLocale(undefined), 'en');
   assert.equal(i18n.selectLocale(null), 'en');
 });
@@ -41,22 +50,52 @@ test('detectLanguage prefers chrome.i18n.getUILanguage over navigator.language',
 test('detectLanguage falls back to navigator.language then English', () => {
   const fromNavigator = loadWith({ navigator: { language: 'fr-FR' } });
   assert.equal(fromNavigator.detectLanguage(), 'fr-FR');
-  assert.equal(fromNavigator.getLocale(), 'en');
+  assert.equal(fromNavigator.getLocale(), 'fr');
 
   const fromMissing = loadWith({});
   assert.equal(fromMissing.detectLanguage(), 'en');
   assert.equal(fromMissing.getLocale(), 'en');
 });
 
-test('English is the default catalog and Japanese stays complete', () => {
+const CHROME_DIRS = { 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_TW', 'es-419': 'es_419', 'pt-BR': 'pt_BR', 'pt-PT': 'pt_PT', nb: 'nb', 'fr-CA': null, pa: null };
+// Values that are legitimately the same as English (brands, site names, loan words).
+const SAME_AS_ENGLISH_KEYS = /^(extTitle|site_.+)$/;
+const SAME_AS_ENGLISH_VALUES = new Set(['fr:entitySource', 'fr-CA:entitySource', 'nl:entityShop', 'da:entityShop', 'sv:entityShop', 'id:entityChannel']);
+const placeholders = (value) => (value.match(/\$\d*/g) || []).sort().join();
+
+test('every supported locale has a complete, translated catalog', () => {
   const i18n = loadWith({});
+  const { en } = i18n.MESSAGES;
   assert.equal(i18n.DEFAULT_LOCALE, 'en');
-  assert.deepEqual([...i18n.SUPPORTED], ['en', 'ja']);
-  assert.deepEqual(
-    Object.keys(i18n.MESSAGES.en).sort(),
-    Object.keys(i18n.MESSAGES.ja).sort(),
-  );
-  assert.ok(Object.keys(i18n.MESSAGES.en).length > 20);
+  assert.equal(i18n.SUPPORTED.length, 43);
+  assert.deepEqual(Object.keys(i18n.MESSAGES).sort(), [...i18n.SUPPORTED].sort());
+  for (const locale of i18n.SUPPORTED) {
+    const catalog = i18n.MESSAGES[locale];
+    assert.deepEqual(Object.keys(catalog).sort(), Object.keys(en).sort(), locale);
+    for (const [key, value] of Object.entries(catalog)) {
+      const at = `${locale} ${key}: ${value}`;
+      assert.ok(value.trim(), at);
+      assert.equal(placeholders(value), placeholders(en[key]), at);
+      if (locale !== 'ja') assert.doesNotMatch(value, /[\p{Script=Hiragana}\p{Script=Katakana}]/u, at);
+      if (locale !== 'ja' && !locale.startsWith('zh-')) assert.doesNotMatch(value, /\p{Script=Han}/u, at);
+      if (locale !== 'en' && !SAME_AS_ENGLISH_KEYS.test(key) && !SAME_AS_ENGLISH_VALUES.has(`${locale}:${key}`)) {
+        assert.notEqual(value, en[key], at);
+      }
+    }
+    assert.ok([...catalog.extName].length <= 75, `${locale} extName`);
+    assert.ok([...catalog.extDescription].length <= 132, `${locale} extDescription`);
+  }
+  for (const [a, b] of [['es', 'es-419'], ['fr', 'fr-CA'], ['pt-BR', 'pt-PT'], ['zh-Hans', 'zh-Hant']]) {
+    assert.notDeepEqual(i18n.MESSAGES[a], i18n.MESSAGES[b], `${a} and ${b}`);
+  }
+});
+
+test('mark() sets language and direction, and a non-Japanese font outside ja', () => {
+  const i18n = loadWith({});
+  i18n.setLocale('zh-TW');
+  assert.deepEqual({ ...i18n.mark({ style: {} }) }, { lang: 'zh-Hant', dir: 'ltr', style: { fontFamily: 'system-ui, sans-serif' } });
+  i18n.setLocale('ja');
+  assert.deepEqual({ ...i18n.mark({ style: {} }) }, { lang: 'ja', dir: 'ltr', style: {} });
 });
 
 test('every English UI string exists and is not leftover Japanese', () => {
@@ -103,12 +142,15 @@ test('entity() maps adapter labels and English keys', () => {
   assert.equal(i18n.entity(undefined), 'チャンネル');
 });
 
-test('_locales catalogs match runtime extName, extDescription, and extTitle', () => {
+test('_locales has exactly the Chrome-supported locales and matches the runtime catalog', () => {
   const i18n = loadWith({});
-  for (const locale of ['en', 'ja']) {
-    const chromeMessages = JSON.parse(
-      readFileSync(path.join(repoRoot, '_locales', locale, 'messages.json'), 'utf8'),
-    );
+  const shipped = [...i18n.SUPPORTED].map((locale) => [locale, locale in CHROME_DIRS ? CHROME_DIRS[locale] : locale])
+    .filter(([, dir]) => dir);
+  shipped.push(['nb', 'no']); // Chrome UI reports nb, the Web Store lists `no`
+  assert.equal(shipped.length, 42);
+  assert.deepEqual(readdirSync(path.join(repoRoot, '_locales')).sort(), shipped.map(([, dir]) => dir).sort());
+  for (const [locale, dir] of shipped) {
+    const chromeMessages = JSON.parse(readFileSync(path.join(repoRoot, '_locales', dir, 'messages.json'), 'utf8'));
     for (const key of ['extName', 'extDescription', 'extTitle']) {
       assert.equal(chromeMessages[key].message, i18n.MESSAGES[locale][key], `${locale} ${key}`);
     }

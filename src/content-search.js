@@ -154,6 +154,7 @@ const CB_SEARCH = (() => {
   function buildPlaceholderElement(sourceName, onUnblock) {
     const el = document.createElement('div');
     el.className = PLACEHOLDER_CLASS;
+    CB_I18N.mark(el);
     Object.assign(el.style, {
       minHeight: '220px', display: 'flex', flexDirection: 'column',
       alignItems: 'center', justifyContent: 'center', padding: '12px', textAlign: 'center',
@@ -170,9 +171,9 @@ const CB_SEARCH = (() => {
     el.appendChild(buildBrandLink(art));
 
     const label = document.createElement('p');
-    label.textContent = 'BLOCKED';
+    label.textContent = CB_I18N.t('headingBlocked');
     Object.assign(label.style, {
-      fontSize: '10px', letterSpacing: '0.14em', color: COLOR_ORANGE_DEEP,
+      fontSize: '10px', letterSpacing: CB_I18N.localeTag() === 'en' ? '0.14em' : 'normal', color: COLOR_ORANGE_DEEP,
       margin: '8px 0 0', fontWeight: 'bold',
     });
     el.appendChild(label);
@@ -237,11 +238,12 @@ const CB_SEARCH = (() => {
     button = doc.createElement('button');
     button.type = 'button';
     button.className = REGISTER_BUTTON_CLASS;
+    CB_I18N.mark(button);
     const label = sourceName || sourceId;
     button.title = CB_I18N.t('toggleBlock', label);
     if (button.setAttribute) button.setAttribute('aria-label', CB_I18N.t('toggleBlock', label));
     Object.assign(button.style, {
-      position: 'absolute', top: '6px', right: '6px', zIndex: '2147483646',
+      position: 'absolute', top: '6px', right: '6px', maxWidth: 'calc(100% - 12px)', lineHeight: '1.35', zIndex: '2147483646',
       cursor: 'pointer', border: `1px solid ${COLOR_ORANGE}`, background: COLOR_WHITE,
       color: COLOR_ORANGE_DEEP, borderRadius: '4px', padding: '4px 8px', fontSize: '12px',
       opacity: '0', pointerEvents: 'none', transition: 'opacity 120ms ease',
@@ -306,10 +308,11 @@ const CB_SEARCH = (() => {
 
     badge = doc.createElement('span');
     badge.className = RESOLUTION_ERROR_CLASS;
+    CB_I18N.mark(badge);
     badge.textContent = CB_I18N.t('resolutionFailed');
     badge.title = CB_I18N.t('resolutionFailedTitle', CB_I18N.entity(entityLabel));
     Object.assign(badge.style, {
-      position: 'absolute', top: '6px', right: '6px', zIndex: '2147483646',
+      position: 'absolute', top: '6px', right: '6px', maxWidth: 'calc(100% - 12px)', lineHeight: '1.35', zIndex: '2147483646',
       border: '1px solid #b3261e', background: COLOR_WHITE, color: '#b3261e',
       borderRadius: '4px', padding: '4px 8px', fontSize: '11px', pointerEvents: 'none',
     });
@@ -538,6 +541,7 @@ const CB_SEARCH = (() => {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = REGISTER_BUTTON_CLASS;
+    CB_I18N.mark(button);
     Object.assign(button.style, {
       position: 'fixed', zIndex: '2147483647',
       cursor: 'pointer', border: `1px solid ${COLOR_ORANGE}`, background: COLOR_WHITE,

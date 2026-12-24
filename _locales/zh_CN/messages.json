@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Nope — 不想看的，通通不显示"
+  },
+  "extDescription": {
+    "message": "在支持的搜索结果页和列表页上，隐藏来自你指定的来源或含指定关键词的内容。"
+  },
+  "extTitle": {
+    "message": "Nope"
+  }
+}

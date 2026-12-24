@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Nope — Dölj det du inte vill se"
+  },
+  "extDescription": {
+    "message": "Döljer innehåll från källor och med nyckelord som du väljer, på sök- och listsidor som stöds."
+  },
+  "extTitle": {
+    "message": "Nope"
+  }
+}
