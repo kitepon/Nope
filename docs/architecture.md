@@ -1,7 +1,7 @@
-# Nope architecture (current state, v2.0.3)
+# Nope architecture (current state, v2.1.0)
 
 Canonical function diagram and data-flow diagram of the Chrome extension Nope as shipped in
-`manifest.json` version 2.0.3. Every statement here is read from the code on `main`; file paths and
+`manifest.json` version 2.1.0. Every statement here is read from the code on `main`; file paths and
 function names are given for each box and arrow. When code and this document disagree, the code wins and
 this document must be fixed in the same diff as the code change.
 
